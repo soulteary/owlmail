@@ -65,7 +65,7 @@ func TestAttachmentHealthMonitorIsIdempotentAndKeepsClosedState(t *testing.T) {
 		if status := monitor.Snapshot(); status.State != HealthChecking || status.ErrorCategory != HealthErrorPending || probes.Load() != 0 {
 			t.Fatalf("unstarted monitor reported %+v", status)
 		}
-		monitor.Start(nil)
+		monitor.Start(t.Context())
 		monitor.Start(t.Context())
 		synctest.Wait()
 		if status := monitor.Snapshot(); status.State != HealthUnready || status.ErrorCategory != HealthErrorTimeout || probes.Load() != 1 {
@@ -80,7 +80,7 @@ func TestAttachmentHealthMonitorIsIdempotentAndKeepsClosedState(t *testing.T) {
 			t.Fatal(err)
 		}
 		monitor.Start(t.Context())
-		monitor.ProbeNow(nil)
+		monitor.ProbeNow(t.Context())
 		if status := monitor.Snapshot(); status.State != HealthClosed || status.ErrorCategory != HealthErrorClosed {
 			t.Fatalf("manual probe overwrote the closed cache: %+v", status)
 		}
