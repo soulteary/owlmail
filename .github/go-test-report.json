@@ -1,24 +1,24 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1252,
-    "passed": 1249,
+    "total": 1262,
+    "passed": 1259,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12717,
+    "covered_statements": 12744,
     "total_statements": 14662,
-    "percentage": 86.73,
+    "percentage": 86.92,
     "threshold": 0
   },
   "packages": [
     {
       "name": "cmd/owlmail",
       "status": "pass",
-      "tests": 126,
+      "tests": 127,
       "failed": 0,
-      "coverage": 83.85
+      "coverage": 84.13
     },
     {
       "name": "examples/faults",
@@ -44,9 +44,9 @@
     {
       "name": "internal/api",
       "status": "pass",
-      "tests": 278,
+      "tests": 281,
       "failed": 0,
-      "coverage": 91.23
+      "coverage": 91.66
     },
     {
       "name": "internal/attachmentstore",
@@ -107,16 +107,16 @@
     {
       "name": "internal/mailserver",
       "status": "pass",
-      "tests": 379,
+      "tests": 381,
       "failed": 0,
-      "coverage": 84.12
+      "coverage": 84.22
     },
     {
       "name": "internal/mcpserver",
       "status": "pass",
-      "tests": 21,
+      "tests": 22,
       "failed": 0,
-      "coverage": 88.48
+      "coverage": 89.83
     },
     {
       "name": "internal/outgoing",
@@ -128,9 +128,9 @@
     {
       "name": "internal/relay",
       "status": "pass",
-      "tests": 53,
+      "tests": 56,
       "failed": 0,
-      "coverage": 86.77
+      "coverage": 87.09
     },
     {
       "name": "internal/sendmail",
