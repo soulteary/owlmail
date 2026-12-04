@@ -8,7 +8,7 @@
 | Passed | 1107 |
 | Failed | 0 |
 | Skipped | 3 |
-| Coverage | 79.80% |
+| Coverage | 79.82% |
 | Threshold | 0.00% |
 
 ### Packages
@@ -25,16 +25,16 @@
 | internal/config | pass | 58 | 0 | 89.90% |
 | internal/emailcheck | pass | 7 | 0 | 88.72% |
 | internal/identity | pass | 1 | 0 | 84.62% |
-| internal/mailbox | pass | 54 | 0 | 79.53% |
+| internal/mailbox | pass | 54 | 0 | 79.55% |
 | internal/maildev | pass | 11 | 0 | 80.61% |
 | internal/mailhtml | pass | 2 | 0 | 94.74% |
 | internal/mailserver | pass | 341 | 0 | 79.38% |
-| internal/mcpserver | pass | 19 | 0 | 83.69% |
+| internal/mcpserver | pass | 19 | 0 | 84.07% |
 | internal/outgoing | pass | 74 | 0 | 83.94% |
-| internal/relay | pass | 42 | 0 | 77.46% |
+| internal/relay | pass | 42 | 0 | 77.57% |
 | internal/sendmail | pass | 11 | 0 | 80.49% |
 | internal/types | pass | 6 | 0 | N/A |
-| internal/webhook | pass | 50 | 0 | 76.68% |
+| internal/webhook | pass | 50 | 0 | 76.59% |
 | openapi | pass | 4 | 0 | 71.43% |
 | openapi/generate | pass | 1 | 0 | 95.12% |
 | scripts/license-bundle | pass | 8 | 0 | 50.81% |

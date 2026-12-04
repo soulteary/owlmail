@@ -7,9 +7,9 @@
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 11688,
-    "total_statements": 14646,
-    "percentage": 79.8,
+    "covered_statements": 11691,
+    "total_statements": 14647,
+    "percentage": 79.82,
     "threshold": 0
   },
   "packages": [
@@ -88,7 +88,7 @@
       "status": "pass",
       "tests": 54,
       "failed": 0,
-      "coverage": 79.53
+      "coverage": 79.55
     },
     {
       "name": "internal/maildev",
@@ -116,7 +116,7 @@
       "status": "pass",
       "tests": 19,
       "failed": 0,
-      "coverage": 83.69
+      "coverage": 84.07
     },
     {
       "name": "internal/outgoing",
@@ -130,7 +130,7 @@
       "status": "pass",
       "tests": 42,
       "failed": 0,
-      "coverage": 77.46
+      "coverage": 77.57
     },
     {
       "name": "internal/sendmail",
@@ -151,7 +151,7 @@
       "status": "pass",
       "tests": 50,
       "failed": 0,
-      "coverage": 76.68
+      "coverage": 76.59
     },
     {
       "name": "openapi",
