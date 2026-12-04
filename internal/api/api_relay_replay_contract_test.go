@@ -52,7 +52,12 @@ func TestRelayReplayReturnsQueuedJobAndProtectsRunSource(t *testing.T) {
 		t.Fatalf("replay job = %+v, exists = %t", retried, ok)
 	}
 
-	res, err = api.app.Test(httptest.NewRequest(http.MethodDelete, "/api/v1/test-runs/"+run+"/emails", nil))
+	assertRelayRunSourceProtected(t, api, run, path)
+}
+
+func assertRelayRunSourceProtected(t *testing.T, api *API, run, path string) {
+	t.Helper()
+	res, err := api.app.Test(httptest.NewRequest(http.MethodDelete, "/api/v1/test-runs/"+run+"/emails", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
