@@ -55,10 +55,14 @@ func (s *Store) LoginStatus(ctx context.Context, login Login) (PersonalStatus, e
 		return status, nil
 	}
 	status.DeliveryState = "bound"
+	return s.boundHistoryStatus(ctx, login, routeID, box, status)
+}
+
+func (s *Store) boundHistoryStatus(ctx context.Context, login Login, routeID, box string, status PersonalStatus) (PersonalStatus, error) {
 	// Only this identity's successful binding audit authorizes history status.
 	// Route revision matching excludes stale evidence after reassignment.
 	var retained, merging, complete int
-	err = s.db.QueryRowContext(ctx, `SELECT
+	err := s.db.QueryRowContext(ctx, `SELECT
  COALESCE(MAX(CASE WHEN src.state='pending' AND src.retired_at IS NULL AND j.id IS NULL THEN 1 ELSE 0 END),0),
  COALESCE(MAX(CASE WHEN j.state='pending' THEN 1 ELSE 0 END),0),
  COALESCE(MAX(CASE WHEN j.state='complete' THEN 1 ELSE 0 END),0)
