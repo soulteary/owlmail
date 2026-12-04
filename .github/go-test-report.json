@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1350,
-    "passed": 1347,
+    "total": 1356,
+    "passed": 1353,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12935,
+    "covered_statements": 12946,
     "total_statements": 14662,
-    "percentage": 88.22,
+    "percentage": 88.3,
     "threshold": 0
   },
   "packages": [
@@ -25,7 +25,7 @@
       "status": "pass",
       "tests": 7,
       "failed": 0,
-      "coverage": 89.92
+      "coverage": 89.08
     },
     {
       "name": "examples/testing/go",
@@ -107,9 +107,9 @@
     {
       "name": "internal/mailserver",
       "status": "pass",
-      "tests": 422,
+      "tests": 426,
       "failed": 0,
-      "coverage": 85.83
+      "coverage": 85.97
     },
     {
       "name": "internal/mcpserver",
@@ -128,9 +128,9 @@
     {
       "name": "internal/relay",
       "status": "pass",
-      "tests": 62,
+      "tests": 64,
       "failed": 0,
-      "coverage": 88.15
+      "coverage": 88.68
     },
     {
       "name": "internal/sendmail",
