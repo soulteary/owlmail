@@ -61,7 +61,7 @@ func TestMainPropagatesSubcommandAndConfigurationExitCodes(t *testing.T) {
 	}
 }
 
-func TestStartupMailboxIndexPersistsAQueryableRecordAndRejectsNonDatabaseFile(t *testing.T) {
+func TestStartupMailboxIndexPersistsAQueryableRecord(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.MailDir = t.TempDir()
 	cfg.MailIndexPath = filepath.Join(t.TempDir(), "index.sqlite")
@@ -86,6 +86,11 @@ func TestStartupMailboxIndexPersistsAQueryableRecordAndRejectsNonDatabaseFile(t 
 		t.Fatalf("reopened index = %+v, total=%d, error=%v", rows, total, err)
 	}
 
+}
+
+func TestStartupMailboxIndexPreservesRejectedNonDatabaseFile(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.MailDir = t.TempDir()
 	cfg.MailIndexPath = filepath.Join(t.TempDir(), "invalid.sqlite")
 	const original = "operator record, not a SQLite database"
 	if err := os.WriteFile(cfg.MailIndexPath, []byte(original), 0600); err != nil {

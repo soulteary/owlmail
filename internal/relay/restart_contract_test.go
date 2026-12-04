@@ -51,11 +51,7 @@ func TestRelayRestartResumesTemporaryFailureThenRepairsDurableReceipt(t *testing
 		t.Fatal(err)
 	}
 	first.dispatch()
-	queued, ok := first.Get(job.ID)
-	if !ok || queued.Status != Queued || queued.ErrorCategory != "temporary_smtp" || queued.Attempts != 1 ||
-		queued.NextAttemptAt == nil || !queued.NextAttemptAt.After(clock) || attempts != 1 {
-		t.Fatalf("temporary failure did not leave a durable retry: %+v, attempts=%d", queued, attempts)
-	}
+	queued := assertRelayQueuedAfterTemporaryFailure(t, first, job.ID, attempts, clock)
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +65,7 @@ func TestRelayRestartResumesTemporaryFailureThenRepairsDurableReceipt(t *testing
 		t.Fatalf("restart omitted persisted retry state: %+v", resumed)
 	}
 	second.dispatch()
-	completed, err := second.Wait(t.Context(), job.ID)
-	if err != nil || completed.Status != Succeeded || !completed.ReceiptPending || completed.Attempts != 2 || attempts != 2 {
-		t.Fatalf("retried delivery = %+v, error=%v, attempts=%d", completed, err, attempts)
-	}
+	assertRelayCompletedAfterRestart(t, second, job.ID, attempts)
 	if err := second.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,11 +75,34 @@ func TestRelayRestartResumesTemporaryFailureThenRepairsDurableReceipt(t *testing
 		t.Fatal("unrepaired durable receipt reported ready")
 	}
 	third.repairReceipts()
-	final, err := third.Wait(t.Context(), job.ID)
+	assertRelayReceiptRepaired(t, third, job.ID, attempts)
+}
+
+func assertRelayQueuedAfterTemporaryFailure(t *testing.T, service *Service, jobID string, attempts int, clock time.Time) Job {
+	t.Helper()
+	queued, ok := service.Get(jobID)
+	if !ok || queued.Status != Queued || queued.ErrorCategory != "temporary_smtp" || queued.Attempts != 1 ||
+		queued.NextAttemptAt == nil || !queued.NextAttemptAt.After(clock) || attempts != 1 {
+		t.Fatalf("temporary failure did not leave a durable retry: %+v, attempts=%d", queued, attempts)
+	}
+	return queued
+}
+
+func assertRelayCompletedAfterRestart(t *testing.T, service *Service, jobID string, attempts int) {
+	t.Helper()
+	completed, err := service.Wait(t.Context(), jobID)
+	if err != nil || completed.Status != Succeeded || !completed.ReceiptPending || completed.Attempts != 2 || attempts != 2 {
+		t.Fatalf("retried delivery = %+v, error=%v, attempts=%d", completed, err, attempts)
+	}
+}
+
+func assertRelayReceiptRepaired(t *testing.T, service *Service, jobID string, attempts int) {
+	t.Helper()
+	final, err := service.Wait(t.Context(), jobID)
 	if err != nil || final.Status != Succeeded || final.ReceiptPending || attempts != 2 {
 		t.Fatalf("receipt repair = %+v, error=%v, attempts=%d", final, err, attempts)
 	}
-	diskJobs, err := readPersistedRelayJobs(third.store.directory)
+	diskJobs, err := readPersistedRelayJobs(service.store.directory)
 	if err != nil || len(diskJobs) != 1 || diskJobs[0].ReceiptPending || diskJobs[0].Status != Succeeded {
 		t.Fatalf("repaired receipt was not persisted: %+v, %v", diskJobs, err)
 	}
@@ -106,18 +122,7 @@ func TestRelayUnusableRecoveryJournalDoesNotSendOrRemoveSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var unsupported persistedRelayJob
-	if err := json.Unmarshal(original, &unsupported); err != nil {
-		t.Fatal(err)
-	}
-	unsupported.Status = "future-status"
-	encoded, err := json.Marshal(unsupported)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, encoded, 0600); err != nil {
-		t.Fatal(err)
-	}
+	encoded := writeUnsupportedRelayRecord(t, path, original)
 	broken := New(mailbox, mailbox.GetMailDir())
 	t.Cleanup(func() { _ = broken.Close() })
 	if err := broken.PersistenceError(); err == nil || !strings.Contains(err.Error(), "invalid relay job file") {
@@ -140,6 +145,23 @@ func TestRelayUnusableRecoveryJournalDoesNotSendOrRemoveSources(t *testing.T) {
 	if current, ok := restored.Get(job.ID); !ok || current.Status != Queued || restored.PersistenceError() != nil {
 		t.Fatalf("restored journal = %+v, present=%t, error=%v", current, ok, restored.PersistenceError())
 	}
+}
+
+func writeUnsupportedRelayRecord(t *testing.T, path string, original []byte) []byte {
+	t.Helper()
+	var unsupported persistedRelayJob
+	if err := json.Unmarshal(original, &unsupported); err != nil {
+		t.Fatal(err)
+	}
+	unsupported.Status = "future-status"
+	encoded, err := json.Marshal(unsupported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return encoded
 }
 
 func TestRelayRestartDropsExpiredRecordsBeforeEnforcingNewCapacity(t *testing.T) {
