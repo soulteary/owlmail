@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/textproto"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,11 @@ type relaySMTPResult struct {
 type relaySMTPDataHandler func(net.Conn, *bufio.Reader) ([]byte, int64, bool, error)
 
 func startRelaySMTPServer(t *testing.T, handleData relaySMTPDataHandler) (string, <-chan relaySMTPResult) {
+	t.Helper()
+	return startRelaySMTPFixture(t, handleData, func(string) bool { return false })
+}
+
+func startRelaySMTPFixture(t *testing.T, handleData relaySMTPDataHandler, reject func(string) bool) (string, <-chan relaySMTPResult) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -57,6 +63,10 @@ func startRelaySMTPServer(t *testing.T, handleData relaySMTPDataHandler) (string
 			}
 			command := strings.TrimSpace(line)
 			serverResult.commands = append(serverResult.commands, command)
+			if reject(command) {
+				_, serverResult.err = fmt.Fprint(conn, "550 fixture rejected mail\r\n")
+				return
+			}
 			switch {
 			case strings.HasPrefix(command, "EHLO "), strings.HasPrefix(command, "HELO "):
 				_, serverResult.err = fmt.Fprint(conn, "250 localhost\r\n")
@@ -83,6 +93,31 @@ func startRelaySMTPServer(t *testing.T, handleData relaySMTPDataHandler) (string
 		}
 	}()
 	return listener.Addr().String(), result
+}
+
+func TestRelaySMTPStopsAtRejectedEnvelopeOrData(t *testing.T) {
+	for _, phase := range []string{"MAIL FROM:", "RCPT TO:", "DATA"} {
+		t.Run(phase, func(t *testing.T) {
+			addr, result := startRelaySMTPFixture(t, readRelaySMTPData, func(command string) bool {
+				return strings.HasPrefix(command, phase)
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			err := sendMailWithConfig(ctx, addr, nil, "sender@example.test", []string{"recipient@example.test"}, []byte("Subject: test\r\n\r\nmessage"), &OutgoingConfig{TLSMode: TLSModePlain})
+			var reply *textproto.Error
+			if !errors.As(err, &reply) || reply.Code != 550 {
+				t.Fatalf("relay error = %v, want SMTP 550", err)
+			}
+			select {
+			case got := <-result:
+				if len(got.commands) == 0 || !strings.HasPrefix(got.commands[len(got.commands)-1], phase) || got.accepted || len(got.data) != 0 {
+					t.Fatalf("delivery progressed beyond rejection: %+v", got)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+		})
+	}
 }
 
 func readRelaySMTPData(_ net.Conn, reader *bufio.Reader) ([]byte, int64, bool, error) {
