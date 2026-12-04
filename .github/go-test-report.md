@@ -4,11 +4,11 @@
 
 | Metric | Value |
 | --- | --- |
-| Total | 1282 |
-| Passed | 1279 |
+| Total | 1287 |
+| Passed | 1284 |
 | Failed | 0 |
 | Skipped | 3 |
-| Coverage | 87.26% |
+| Coverage | 87.43% |
 | Threshold | 0.00% |
 
 ### Packages
@@ -28,7 +28,7 @@
 | internal/mailbox | pass | 68 | 0 | 84.64% |
 | internal/maildev | pass | 13 | 0 | 90.82% |
 | internal/mailhtml | pass | 2 | 0 | 94.74% |
-| internal/mailserver | pass | 390 | 0 | 84.53% |
+| internal/mailserver | pass | 395 | 0 | 85.01% |
 | internal/mcpserver | pass | 22 | 0 | 90.40% |
 | internal/outgoing | pass | 79 | 0 | 87.35% |
 | internal/relay | pass | 56 | 0 | 87.09% |
