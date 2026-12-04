@@ -59,7 +59,7 @@ func TestRelayRestartResumesTemporaryFailureThenRepairsDurableReceipt(t *testing
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if closed, err := first.Wait(nil, job.ID); !errors.Is(err, outgoing.ErrClosed) || closed.Status != Queued {
+	if closed, err := first.Wait(t.Context(), job.ID); !errors.Is(err, outgoing.ErrClosed) || closed.Status != Queued {
 		t.Fatalf("closed owner waiter = %+v, %v", closed, err)
 	}
 

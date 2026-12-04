@@ -31,7 +31,7 @@ func TestWebhookDispatcherLoadsFileAndReportsTemplateFailureBeforeDelivery(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	results := dispatcher.Dispatch(nil, testEmail())
+	results := dispatcher.Dispatch(t.Context(), testEmail())
 	if len(results) != 1 || results[0].Target != "template" || results[0].Err == nil ||
 		!strings.Contains(results[0].Err.Error(), "render body template") || results[0].Attempts != 0 || calls != 0 {
 		t.Fatalf("template failure attempted HTTP delivery: %+v, calls=%d", results, calls)
