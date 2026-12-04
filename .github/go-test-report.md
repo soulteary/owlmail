@@ -4,18 +4,18 @@
 
 | Metric | Value |
 | --- | --- |
-| Total | 1233 |
-| Passed | 1230 |
+| Total | 1239 |
+| Passed | 1236 |
 | Failed | 0 |
 | Skipped | 3 |
-| Coverage | 86.21% |
+| Coverage | 86.39% |
 | Threshold | 0.00% |
 
 ### Packages
 
 | Package | Status | Tests | Failed | Coverage |
 | --- | --- | --- | --- | --- |
-| cmd/owlmail | pass | 121 | 0 | 83.22% |
+| cmd/owlmail | pass | 122 | 0 | 83.50% |
 | examples/faults | pass | 7 | 0 | 89.08% |
 | examples/testing/go | pass | 5 | 0 | N/A |
 | examples/webhooks/receiver | pass | 7 | 0 | 78.85% |
@@ -29,12 +29,12 @@
 | internal/maildev | pass | 13 | 0 | 90.82% |
 | internal/mailhtml | pass | 2 | 0 | 94.74% |
 | internal/mailserver | pass | 379 | 0 | 84.14% |
-| internal/mcpserver | pass | 21 | 0 | 88.48% |
+| internal/mcpserver | pass | 21 | 0 | 88.10% |
 | internal/outgoing | pass | 76 | 0 | 86.86% |
 | internal/relay | pass | 50 | 0 | 85.29% |
 | internal/sendmail | pass | 13 | 0 | 89.56% |
 | internal/types | pass | 6 | 0 | N/A |
-| internal/webhook | pass | 62 | 0 | 86.68% |
+| internal/webhook | pass | 67 | 0 | 88.73% |
 | openapi | pass | 4 | 0 | 71.43% |
 | openapi/generate | pass | 1 | 0 | 95.12% |
 | scripts/license-bundle | pass | 10 | 0 | 87.03% |
