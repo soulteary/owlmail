@@ -1,24 +1,24 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1156,
-    "passed": 1153,
+    "total": 1160,
+    "passed": 1157,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12285,
+    "covered_statements": 12306,
     "total_statements": 14660,
-    "percentage": 83.8,
+    "percentage": 83.94,
     "threshold": 0
   },
   "packages": [
     {
       "name": "cmd/owlmail",
       "status": "pass",
-      "tests": 109,
+      "tests": 113,
       "failed": 0,
-      "coverage": 80.47
+      "coverage": 81.73
     },
     {
       "name": "examples/faults",
@@ -116,7 +116,7 @@
       "status": "pass",
       "tests": 19,
       "failed": 0,
-      "coverage": 83.49
+      "coverage": 83.88
     },
     {
       "name": "internal/outgoing",
@@ -151,7 +151,7 @@
       "status": "pass",
       "tests": 57,
       "failed": 0,
-      "coverage": 84.22
+      "coverage": 84.31
     },
     {
       "name": "openapi",
