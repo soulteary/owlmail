@@ -4,11 +4,11 @@
 
 | Metric | Value |
 | --- | --- |
-| Total | 1388 |
-| Passed | 1385 |
+| Total | 1409 |
+| Passed | 1406 |
 | Failed | 0 |
 | Skipped | 3 |
-| Coverage | 88.86% |
+| Coverage | 89.06% |
 | Threshold | 0.00% |
 
 ### Packages
@@ -18,7 +18,7 @@
 | cmd/owlmail | pass | 149 | 0 | 86.95% |
 | examples/faults | pass | 7 | 0 | 89.08% |
 | examples/testing/go | pass | 5 | 0 | N/A |
-| examples/webhooks/receiver | pass | 7 | 0 | 78.85% |
+| examples/webhooks/receiver | pass | 10 | 0 | 90.38% |
 | internal/api | pass | 286 | 0 | 92.30% |
 | internal/attachmentstore | pass | 14 | 0 | 94.08% |
 | internal/common | pass | 28 | 0 | 94.20% |
@@ -28,8 +28,8 @@
 | internal/mailbox | pass | 80 | 0 | 86.47% |
 | internal/maildev | pass | 14 | 0 | 92.86% |
 | internal/mailhtml | pass | 2 | 0 | 94.74% |
-| internal/mailserver | pass | 433 | 0 | 86.51% |
-| internal/mcpserver | pass | 23 | 0 | 90.60% |
+| internal/mailserver | pass | 451 | 0 | 87.00% |
+| internal/mcpserver | pass | 23 | 0 | 90.21% |
 | internal/outgoing | pass | 82 | 0 | 91.73% |
 | internal/relay | pass | 66 | 0 | 89.21% |
 | internal/sendmail | pass | 15 | 0 | 92.58% |
