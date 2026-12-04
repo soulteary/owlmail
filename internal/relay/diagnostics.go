@@ -51,14 +51,17 @@ func InspectRecovery(mailDirectory string) (RelayRecoveryInspection, error) {
 			result.DuplicateSources++
 		}
 		seen[job.EmailID] = true
-		if filepath.Base(job.EmailID) != job.EmailID || strings.ContainsAny(job.EmailID, "/\\") || job.EmailID == "." || job.EmailID == ".." {
-			result.MissingSources++
-			continue
-		}
-		info, err := os.Lstat(filepath.Join(mailDirectory, job.EmailID+".eml"))
-		if err != nil || !info.Mode().IsRegular() {
+		if !regularRelaySource(mailDirectory, job.EmailID) {
 			result.MissingSources++
 		}
 	}
 	return result, nil
+}
+
+func regularRelaySource(directory, id string) bool {
+	if filepath.Base(id) != id || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(directory, id+".eml"))
+	return err == nil && info.Mode().IsRegular()
 }
