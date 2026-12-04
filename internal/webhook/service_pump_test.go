@@ -62,7 +62,12 @@ func TestUnlimitedMemoryQueueStartsIndependentDeliveriesAndDrains(t *testing.T) 
 	if err := service.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	assertDrainedWebhookResults(t, results, 2)
+}
+
+func assertDrainedWebhookResults(t *testing.T, results <-chan []Result, expected int) {
+	t.Helper()
+	for range expected {
 		select {
 		case batch := <-results:
 			if len(batch) != 1 || batch[0].StatusCode != http.StatusNoContent || batch[0].Err != nil {
