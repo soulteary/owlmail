@@ -66,11 +66,15 @@ type failure struct {
 }
 
 func newRedisDeliveryQueue(ctx context.Context, rawURL, prefix, consumer string) (*redisDeliveryQueue, error) {
+	return connectRedisDeliveryQueue(ctx, rawURL, prefix, consumer, redis.NewClient)
+}
+
+func connectRedisDeliveryQueue(ctx context.Context, rawURL, prefix, consumer string, open func(*redis.Options) *redis.Client) (*redisDeliveryQueue, error) {
 	options, err := redis.ParseURL(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse webhook Redis URL: %w", err)
 	}
-	client := redis.NewClient(options)
+	client := open(options)
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("connect to webhook Redis: %w", err)
