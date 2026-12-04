@@ -35,7 +35,7 @@ func (failedSMTPSourceClose) Close() error { return errors.New("fixture source c
 
 func TestSMTPSourceCloseErrorDoesNotReplaceTheTransactionError(t *testing.T) {
 	source := failedSMTPSourceClose{strings.NewReader("fixture")}
-	err := sendMailStreamWithConfig(nil, "invalid-address", nil, "", nil, source, nil)
+	err := sendMailStreamWithConfig(t.Context(), "invalid-address", nil, "", nil, source, nil)
 	if err == nil || !strings.Contains(err.Error(), "missing port") {
 		t.Fatalf("source cleanup replaced transaction error: %v", err)
 	}
