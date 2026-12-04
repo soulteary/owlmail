@@ -1301,72 +1301,56 @@ func reportMCPStdioResult(err error, stderr io.Writer) int {
 	return 1
 }
 
-func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		if err := runHealthcheck(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+func runSubcommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
+	if len(args) == 0 {
+		return 0, false
 	}
+	name, flags := args[0], args[1:]
+	switch name {
+	case "healthcheck":
+		if err := runHealthcheck(flags); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1, true
+		}
+		return 0, true
+	case "doctor":
+		if err := runDoctor(flags, stdout, stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			return 1, true
+		}
+		return 0, true
+	case "sendmail":
+		return sendmail.Run(flags, stdin, stdout, stderr), true
+	case "recipient-route":
+		return runOfflineCommand(flags, stdout, stderr, "Recipient route operation failed", runRecipientRoute), true
+	case "migrate-mailbox":
+		return runOfflineCommand(flags, stdout, stderr, "Mailbox migration failed", runMailboxMigration), true
+	case "migrate-attachments":
+		return runOfflineCommand(flags, stdout, stderr, "Attachment migration failed", runAttachmentMigration), true
+	case "mcp-stdio":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runMCPStdio(ctx, flags, stderr)
+		stop()
+		return reportMCPStdioResult(err, stderr), true
+	default:
+		return 0, false
+	}
+}
 
-	if len(os.Args) > 1 && os.Args[1] == "doctor" {
-		if err := runDoctor(os.Args[2:], os.Stdout, os.Stderr); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return
-			}
-			os.Exit(1)
-		}
-		return
+func runOfflineCommand(args []string, stdout, stderr io.Writer, errorLabel string, command func(context.Context, []string, io.Writer, io.Writer) error) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := command(ctx, args, stdout, stderr)
+	stop()
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		return 0
 	}
-	if len(os.Args) > 1 && os.Args[1] == "sendmail" {
-		os.Exit(sendmail.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "recipient-route" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		err := runRecipientRoute(ctx, os.Args[2:], os.Stdout, os.Stderr)
-		stop()
-		if errors.Is(err, flag.ErrHelp) {
-			return
-		}
-		if err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "Recipient route operation failed: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "migrate-mailbox" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		err := runMailboxMigration(ctx, os.Args[2:], os.Stdout, os.Stderr)
-		stop()
-		if errors.Is(err, flag.ErrHelp) {
-			return
-		}
-		if err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "Mailbox migration failed: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "migrate-attachments" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		err := runAttachmentMigration(ctx, os.Args[2:], os.Stdout, os.Stderr)
-		stop()
-		if errors.Is(err, flag.ErrHelp) {
-			return
-		}
-		if err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "Attachment migration failed: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "mcp-stdio" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		err := runMCPStdio(ctx, os.Args[2:], os.Stderr)
-		stop()
-		if exitCode := reportMCPStdioResult(err, os.Stderr); exitCode != 0 {
-			os.Exit(exitCode)
+	_, _ = fmt.Fprintf(stderr, "%s: %v\n", errorLabel, err)
+	return 1
+}
+
+func main() {
+	if code, handled := runSubcommand(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
+		if code != 0 {
+			os.Exit(code)
 		}
 		return
 	}
