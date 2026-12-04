@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1296,
-    "passed": 1293,
+    "total": 1302,
+    "passed": 1299,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12831,
+    "covered_statements": 12844,
     "total_statements": 14662,
-    "percentage": 87.51,
+    "percentage": 87.6,
     "threshold": 0
   },
   "packages": [
@@ -86,9 +86,9 @@
     {
       "name": "internal/mailbox",
       "status": "pass",
-      "tests": 68,
+      "tests": 70,
       "failed": 0,
-      "coverage": 84.64
+      "coverage": 85.25
     },
     {
       "name": "internal/maildev",
@@ -107,16 +107,16 @@
     {
       "name": "internal/mailserver",
       "status": "pass",
-      "tests": 397,
+      "tests": 398,
       "failed": 0,
-      "coverage": 85.04
+      "coverage": 85.08
     },
     {
       "name": "internal/mcpserver",
       "status": "pass",
       "tests": 22,
       "failed": 0,
-      "coverage": 89.83
+      "coverage": 90.02
     },
     {
       "name": "internal/outgoing",
@@ -130,7 +130,7 @@
       "status": "pass",
       "tests": 59,
       "failed": 0,
-      "coverage": 87.94
+      "coverage": 88.04
     },
     {
       "name": "internal/sendmail",
@@ -149,9 +149,9 @@
     {
       "name": "internal/webhook",
       "status": "pass",
-      "tests": 67,
+      "tests": 70,
       "failed": 0,
-      "coverage": 88.73
+      "coverage": 88.98
     },
     {
       "name": "openapi",
