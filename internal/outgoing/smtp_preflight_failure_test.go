@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -42,12 +43,14 @@ func TestSMTPProbeFailsWhenPeerClosesAfterEHLO(t *testing.T) {
 	defer cancel()
 	source := &trackingRelayReadCloser{Reader: strings.NewReader("")}
 	err := smtpTransaction(ctx, addr, nil, "", nil, source, nil, true)
-	if !errors.Is(err, io.EOF) {
+	// net/smtp falls back to HELO after EHLO is refused. A peer closing
+	// during that fallback can surface as EOF, a reset, or a broken pipe.
+	if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, syscall.EPIPE) {
 		t.Fatalf("probe = %v, want a closed connection during the greeting", err)
 	}
 	select {
 	case got := <-result:
-		if got.accepted || !containsCommand(got.commands, "EHLO ") || containsCommand(got.commands, "DATA") {
+		if got.err != nil || got.accepted || !containsCommand(got.commands, "EHLO ") || containsCommand(got.commands, "DATA") {
 			t.Fatalf("probe attempted delivery: %+v", got)
 		}
 	case <-ctx.Done():
