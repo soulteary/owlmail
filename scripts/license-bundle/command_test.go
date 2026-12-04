@@ -60,13 +60,7 @@ func TestRunWritesVerbatimNoticesAndManifestDigests(t *testing.T) {
 		!reflect.DeepEqual(report.Modules, []string{"example.org/runtime@v1.2.3"}) || len(report.Files) != 5 {
 		t.Fatalf("unexpected manifest: %+v", report)
 	}
-	for _, file := range report.Files {
-		body, err := os.ReadFile(filepath.Join(output, filepath.FromSlash(file.Path)))
-		sum := sha256.Sum256(body)
-		if err != nil || file.SHA256 != hex.EncodeToString(sum[:]) {
-			t.Fatalf("manifest digest does not describe %s: %v", file.Path, err)
-		}
-	}
+	verifyBundleDigests(t, output, report)
 	notices, err := os.ReadFile(filepath.Join(output, "THIRD_PARTY_NOTICES.txt"))
 	if err != nil || !strings.Contains(string(notices), "Dependency attribution\n") ||
 		!strings.Contains(string(notices), "modules/example.org/runtime@v1.2.3/NOTICE.txt") ||
@@ -75,6 +69,17 @@ func TestRunWritesVerbatimNoticesAndManifestDigests(t *testing.T) {
 	}
 	if err := run(output, "linux/amd64"); err == nil || !strings.Contains(err.Error(), "not empty") {
 		t.Fatalf("rerunning overwrote the existing bundle: %v", err)
+	}
+}
+
+func verifyBundleDigests(t *testing.T, output string, report manifest) {
+	t.Helper()
+	for _, file := range report.Files {
+		body, err := os.ReadFile(filepath.Join(output, filepath.FromSlash(file.Path)))
+		sum := sha256.Sum256(body)
+		if err != nil || file.SHA256 != hex.EncodeToString(sum[:]) {
+			t.Fatalf("manifest digest does not describe %s: %v", file.Path, err)
+		}
 	}
 }
 

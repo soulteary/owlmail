@@ -176,15 +176,7 @@ func TestRedisQueueTransactionsRetainReceiptIdentity(t *testing.T) {
 						t.Fatalf("delete arguments %v", command.Args())
 					}
 					if name == "xadd" {
-						args := command.Args()
-						var record deadLetterRecord
-						if args[1] != "test:failed" || args[3] != "record" || json.Unmarshal(args[4].([]byte), &record) != nil {
-							t.Fatalf("unexpected dead letter payload %v", args)
-						}
-						want := []failure{{Target: "audit", StatusCode: http.StatusServiceUnavailable, Attempts: 2, Error: "temporary"}}
-						if record.Job.ID != "delivery" || record.FailedAt.IsZero() || !reflect.DeepEqual(record.Failures, want) {
-							t.Fatalf("unexpected dead letter %v", record)
-						}
+						assertDeadLetterRecord(t, command.Args())
 					}
 				}
 				want := []string{"xack", "xdel"}
@@ -206,6 +198,18 @@ func TestRedisQueueTransactionsRetainReceiptIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func assertDeadLetterRecord(t *testing.T, args []interface{}) {
+	t.Helper()
+	var record deadLetterRecord
+	if args[1] != "test:failed" || args[3] != "record" || json.Unmarshal(args[4].([]byte), &record) != nil {
+		t.Fatalf("unexpected dead letter payload %v", args)
+	}
+	want := []failure{{Target: "audit", StatusCode: http.StatusServiceUnavailable, Attempts: 2, Error: "temporary"}}
+	if record.Job.ID != "delivery" || record.FailedAt.IsZero() || !reflect.DeepEqual(record.Failures, want) {
+		t.Fatalf("unexpected dead letter %v", record)
 	}
 }
 

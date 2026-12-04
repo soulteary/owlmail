@@ -26,7 +26,7 @@ func saveScopedMessage(t *testing.T, server *MailServer, id string) *ScopedMailb
 	return view
 }
 
-func TestScopedMailboxListsAndUpdatesOwnedMail(t *testing.T) {
+func TestScopedMailboxListsOnlyOwnedMail(t *testing.T) {
 	server := isolatedServer(t, t.TempDir())
 	owner := saveScopedMessage(t, server, "owned")
 	saveScopedMessage(t, server, "neighbor")
@@ -45,18 +45,21 @@ func TestScopedMailboxListsAndUpdatesOwnedMail(t *testing.T) {
 		t.Fatalf("get another mailbox's message: %v", err)
 	}
 
+}
+
+func TestScopedMailboxUpdatesOnlyOwnedMail(t *testing.T) {
+	server := isolatedServer(t, t.TempDir())
+	owner := saveScopedMessage(t, server, "owned")
+	saveScopedMessage(t, server, "neighbor")
+
 	if n, err := owner.Read([]string{"owned", "neighbor"}); n != 0 || !errors.Is(err, ErrEmailNotFound) {
 		t.Fatalf("read mixed batch = %d, %v", n, err)
 	}
-	if stats := owner.Stats(); stats["total"] != 1 || stats["unread"] != 1 {
-		t.Fatalf("initial stats = %+v", stats)
-	}
+	assertOwnedReadStats(t, owner, 0, 1)
 	if n, err := owner.Read([]string{"owned"}); n != 1 || err != nil {
 		t.Fatalf("mark read = %d, %v", n, err)
 	}
-	if stats := owner.Stats(); stats["total"] != 1 || stats["read"] != 1 || stats["unread"] != 0 {
-		t.Fatalf("read stats = %+v", stats)
-	}
+	assertOwnedReadStats(t, owner, 1, 0)
 	if n, err := owner.Delete([]string{"owned", "neighbor"}); n != 0 || !errors.Is(err, ErrEmailNotFound) {
 		t.Fatalf("delete mixed batch = %d, %v", n, err)
 	}
@@ -65,6 +68,13 @@ func TestScopedMailboxListsAndUpdatesOwnedMail(t *testing.T) {
 	}
 	if _, err := server.GetEmail("neighbor"); err != nil {
 		t.Fatalf("neighbor disappeared: %v", err)
+	}
+}
+
+func assertOwnedReadStats(t *testing.T, owner *ScopedMailbox, read, unread int) {
+	t.Helper()
+	if stats := owner.Stats(); stats["total"] != read+unread || stats["read"] != read || stats["unread"] != unread {
+		t.Fatalf("mailbox stats = %+v, want read=%d unread=%d", stats, read, unread)
 	}
 }
 
