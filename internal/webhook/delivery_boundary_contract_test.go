@@ -89,17 +89,7 @@ func TestWebhookServiceAdmissionAndCloseSurfaceQueueFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	email.Subject = "changed by caller"
-	select {
-	case receipt := <-queue.claims:
-		if receipt.job.Email.Subject != testEmail().Subject || receipt.job.Email.ID != email.ID {
-			t.Fatalf("queued delivery did not keep its own snapshot: %+v", receipt.job.Email)
-		}
-		if err := queue.Ack(ctx, receipt); err != nil {
-			t.Fatal(err)
-		}
-	default:
-		t.Fatal("successful admission did not enqueue a job")
-	}
+	assertQueuedWebhookSnapshot(t, ctx, queue, email.ID)
 	for i := 0; i < 2; i++ {
 		if err := service.Close(); !errors.Is(err, queueCloseErr) {
 			t.Fatalf("queue shutdown = %v", err)
@@ -107,6 +97,21 @@ func TestWebhookServiceAdmissionAndCloseSurfaceQueueFailures(t *testing.T) {
 	}
 	if queue.closeCalls != 1 {
 		t.Fatalf("queue closed %d times", queue.closeCalls)
+	}
+}
+
+func assertQueuedWebhookSnapshot(t *testing.T, ctx context.Context, queue *failingCloseDeliveryQueue, emailID string) {
+	t.Helper()
+	select {
+	case receipt := <-queue.claims:
+		if receipt.job.Email.Subject != testEmail().Subject || receipt.job.Email.ID != emailID {
+			t.Fatalf("queued delivery did not keep its own snapshot: %+v", receipt.job.Email)
+		}
+		if err := queue.Ack(ctx, receipt); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("successful admission did not enqueue a job")
 	}
 }
 
@@ -135,27 +140,16 @@ func TestWebhookOutboxReportsUnreadableDeliveryThenResumes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type report struct {
-		id      string
-		results []Result
-	}
-	reports := make(chan report, 16)
+	reports := make(chan outboxBoundaryReport, 16)
 	service, err := NewService(dispatcher, ServiceOptions{
 		SpoolDir: spool, MaxConcurrency: 1, ShutdownTimeout: time.Second,
-		OnResults: func(id string, results []Result) { reports <- report{id, results} },
+		OnResults: func(id string, results []Result) { reports <- outboxBoundaryReport{id, results} },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = service.Close() })
-	select {
-	case got := <-reports:
-		if got.id != "" || len(got.results) != 1 || got.results[0].Err == nil || !strings.Contains(got.results[0].Err.Error(), "decode webhook outbox job") {
-			t.Fatalf("outbox error report = %+v", got)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("outbox did not report the invalid delivery record")
-	}
+	assertInvalidOutboxRecordReported(t, reports)
 	if data, err := os.ReadFile(broken); err != nil || string(data) != "{" {
 		t.Fatalf("outbox changed the invalid delivery record: %q, %v", data, err)
 	}
@@ -169,6 +163,35 @@ func TestWebhookOutboxReportsUnreadableDeliveryThenResumes(t *testing.T) {
 	if err := service.Commit(email.ID); err != nil {
 		t.Fatal(err)
 	}
+	got := awaitWebhookRecoveryDelivery(t, reports)
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	history, healthy := service.DeliveryHistory()
+	if !healthy || len(history) != 1 || history[0].ID != got.id || history[0].EmailID != email.ID || history[0].Status != "succeeded" {
+		t.Fatalf("delivery history after repair = %+v, healthy=%t", history, healthy)
+	}
+}
+
+type outboxBoundaryReport struct {
+	id      string
+	results []Result
+}
+
+func assertInvalidOutboxRecordReported(t *testing.T, reports <-chan outboxBoundaryReport) {
+	t.Helper()
+	select {
+	case got := <-reports:
+		if got.id != "" || len(got.results) != 1 || got.results[0].Err == nil || !strings.Contains(got.results[0].Err.Error(), "decode webhook outbox job") {
+			t.Fatalf("outbox error report = %+v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("outbox did not report the invalid delivery record")
+	}
+}
+
+func awaitWebhookRecoveryDelivery(t *testing.T, reports <-chan outboxBoundaryReport) outboxBoundaryReport {
+	t.Helper()
 	deadline := time.NewTimer(3 * time.Second)
 	defer deadline.Stop()
 	for {
@@ -180,14 +203,7 @@ func TestWebhookOutboxReportsUnreadableDeliveryThenResumes(t *testing.T) {
 			if len(got.results) != 1 || got.results[0].Err != nil || got.results[0].StatusCode != http.StatusNoContent {
 				t.Fatalf("delivery after repair = %+v", got)
 			}
-			if err := service.Close(); err != nil {
-				t.Fatal(err)
-			}
-			history, healthy := service.DeliveryHistory()
-			if !healthy || len(history) != 1 || history[0].ID != got.id || history[0].EmailID != email.ID || history[0].Status != "succeeded" {
-				t.Fatalf("delivery history after repair = %+v, healthy=%t", history, healthy)
-			}
-			return
+			return got
 		case <-deadline.C:
 			t.Fatal("outbox did not deliver after the operator removed the invalid record")
 		}
