@@ -26,6 +26,44 @@ type memoryAttachmentStore struct {
 	blockDelete   bool
 }
 
+type missingAttachmentBodyStore struct {
+	*memoryAttachmentStore
+	result *attachmentstore.Object
+}
+
+func (store *missingAttachmentBodyStore) Open(context.Context, string, string) (*attachmentstore.Object, error) {
+	return store.result, nil
+}
+
+func TestRemoteAttachmentReadRejectsMissingResponseBody(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reply *attachmentstore.Object
+	}{
+		{"nil object", nil}, {"object without body", &attachmentstore.Object{Size: 4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &missingAttachmentBodyStore{memoryAttachmentStore: newMemoryAttachmentStore(), result: tc.reply}
+			server, err := NewMailServerWithOptions(1025, "localhost", t.TempDir(), ServerOptions{AttachmentStore: store})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = server.Close() })
+			const id = "remote-fixture"
+			if err := server.storeIncomingEmail(id, bytes.NewReader(multipartMessage()), nil); err != nil {
+				t.Fatal(err)
+			}
+			mail, err := server.GetEmail(id)
+			if err != nil || len(mail.Attachments) != 1 {
+				t.Fatalf("fixture %v, %v", mail, err)
+			}
+			if reader, err := server.OpenEmailAttachment(id, mail.Attachments[0].GeneratedFileName); reader != nil || err == nil || !strings.Contains(err.Error(), "response body is empty") {
+				t.Fatalf("attachment returned %v, %v", reader, err)
+			}
+		})
+	}
+}
+
 func newMemoryAttachmentStore() *memoryAttachmentStore {
 	return &memoryAttachmentStore{
 		objects:       make(map[string][]byte),

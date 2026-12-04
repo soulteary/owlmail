@@ -109,6 +109,47 @@ func TestMailStoreRetainsAllHeadersOnlyWhenEnabled(t *testing.T) {
 	}
 }
 
+func TestMailStoreDoesNotShareNestableHeaderValues(t *testing.T) {
+	server, err := NewMailServer(1025, "localhost", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.SetRetainAllHeaders(true)
+	attributes := map[string]string{"name": "fixture"}
+	values := []any{map[string]any{"attributes": attributes}, "timestamp"}
+	envelope := &Envelope{To: []string{"recipient@example.test"}}
+	if err := server.SaveEmailToStore("nested-headers", false, envelope, &Email{AllHeaders: map[string]any{"meta": values}}); err != nil {
+		t.Fatal(err)
+	}
+	attributes["name"] = "changed input"
+	values[1] = "changed input"
+	first, err := server.GetEmail("nested-headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNestedHeaderSnapshot(t, first)
+	firstValues := first.AllHeaders["meta"].([]any)
+	firstValues[0].(map[string]any)["attributes"].(map[string]string)["name"] = "changed snapshot"
+	firstValues[1] = "changed snapshot"
+	current, err := server.GetEmail("nested-headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNestedHeaderSnapshot(t, current)
+}
+
+func assertNestedHeaderSnapshot(t *testing.T, email *Email) {
+	t.Helper()
+	values, ok := email.AllHeaders["meta"].([]any)
+	if !ok || len(values) != 2 || values[1] != "timestamp" {
+		t.Fatalf("unexpected header snapshot: %+v", email.AllHeaders)
+	}
+	if attrs := values[0].(map[string]any)["attributes"].(map[string]string); attrs["name"] != "fixture" {
+		t.Fatalf("nested attributes changed: %+v", attrs)
+	}
+}
+
 func TestMailStoreBackfillsHeadersWhenCompatibilityIsEnabled(t *testing.T) {
 	directory := t.TempDir()
 	raw := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nX-Test-ID: existing-123\r\n\r\nbody")
