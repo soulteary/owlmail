@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1302,
-    "passed": 1299,
+    "total": 1310,
+    "passed": 1307,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12844,
+    "covered_statements": 12879,
     "total_statements": 14662,
-    "percentage": 87.6,
+    "percentage": 87.84,
     "threshold": 0
   },
   "packages": [
@@ -25,7 +25,7 @@
       "status": "pass",
       "tests": 7,
       "failed": 0,
-      "coverage": 89.08
+      "coverage": 89.92
     },
     {
       "name": "examples/testing/go",
@@ -65,9 +65,9 @@
     {
       "name": "internal/config",
       "status": "pass",
-      "tests": 60,
+      "tests": 61,
       "failed": 0,
-      "coverage": 91.72
+      "coverage": 93.13
     },
     {
       "name": "internal/emailcheck",
@@ -107,16 +107,16 @@
     {
       "name": "internal/mailserver",
       "status": "pass",
-      "tests": 398,
+      "tests": 403,
       "failed": 0,
-      "coverage": 85.08
+      "coverage": 85.39
     },
     {
       "name": "internal/mcpserver",
       "status": "pass",
       "tests": 22,
       "failed": 0,
-      "coverage": 90.02
+      "coverage": 89.83
     },
     {
       "name": "internal/outgoing",
@@ -135,9 +135,9 @@
     {
       "name": "internal/sendmail",
       "status": "pass",
-      "tests": 13,
+      "tests": 15,
       "failed": 0,
-      "coverage": 89.56
+      "coverage": 92.58
     },
     {
       "name": "internal/types",
@@ -151,7 +151,7 @@
       "status": "pass",
       "tests": 70,
       "failed": 0,
-      "coverage": 88.98
+      "coverage": 89.07
     },
     {
       "name": "openapi",
