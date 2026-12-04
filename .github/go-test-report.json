@@ -1,24 +1,24 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1130,
-    "passed": 1127,
+    "total": 1133,
+    "passed": 1130,
     "failed": 0,
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 12057,
+    "covered_statements": 12128,
     "total_statements": 14679,
-    "percentage": 82.14,
+    "percentage": 82.62,
     "threshold": 0
   },
   "packages": [
     {
       "name": "cmd/owlmail",
       "status": "pass",
-      "tests": 99,
+      "tests": 102,
       "failed": 0,
-      "coverage": 70.91
+      "coverage": 75.64
     },
     {
       "name": "examples/faults",
@@ -116,7 +116,7 @@
       "status": "pass",
       "tests": 19,
       "failed": 0,
-      "coverage": 83.49
+      "coverage": 83.88
     },
     {
       "name": "internal/outgoing",
@@ -130,7 +130,7 @@
       "status": "pass",
       "tests": 47,
       "failed": 0,
-      "coverage": 84.02
+      "coverage": 84.13
     },
     {
       "name": "internal/sendmail",
