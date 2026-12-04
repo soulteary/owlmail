@@ -185,7 +185,12 @@ func run(ctx context.Context, args []string) error {
 	server.MaxRecipients = 50
 	server.ReadTimeout = 10 * time.Second
 	server.WriteTimeout = 35 * time.Second
-	go func() { <-ctx.Done(); _ = server.Close() }()
+	go func() {
+		<-ctx.Done()
+		// Serve may not have registered the listener when cancellation arrives.
+		_ = listener.Close()
+		_ = server.Close()
+	}()
 	err = server.Serve(listener)
 	if ctx.Err() != nil {
 		return nil
