@@ -26,6 +26,26 @@ func TestOfflineSchemaUpgradeRollsBackIfQuotaSchemaIsInvalid(t *testing.T) {
 	if bad != nil || err == nil || !strings.Contains(err.Error(), "window_start") {
 		t.Fatalf("invalid quota upgrade returned %v, %v", bad, err)
 	}
+	assertNoPartialMailboxUpgrade(t, db)
+	if _, err := db.ExecContext(t.Context(), "DROP TABLE smtp_attempt_quota"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := Open(path, false)
+	if err != nil {
+		t.Fatalf("upgrade after repair = %v", err)
+	}
+	defer func() { _ = recovered.Close() }()
+	var version int
+	if err := recovered.db.QueryRowContext(t.Context(), "PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("recovered schema version = %d, error = %v", version, err)
+	}
+}
+
+func assertNoPartialMailboxUpgrade(t *testing.T, db *sql.DB) {
+	t.Helper()
 	var version, retiredColumn, retentionTable int
 	queries := []struct {
 		text string
@@ -42,20 +62,6 @@ func TestOfflineSchemaUpgradeRollsBackIfQuotaSchemaIsInvalid(t *testing.T) {
 	}
 	if version != 1 || retiredColumn != 0 || retentionTable != 0 {
 		t.Fatalf("partial upgrade survived: version=%d, retired_at=%d, retention=%d", version, retiredColumn, retentionTable)
-	}
-	if _, err := db.ExecContext(t.Context(), "DROP TABLE smtp_attempt_quota"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	recovered, err := Open(path, false)
-	if err != nil {
-		t.Fatalf("upgrade after repair = %v", err)
-	}
-	defer func() { _ = recovered.Close() }()
-	if err := recovered.db.QueryRowContext(t.Context(), "PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
-		t.Fatalf("recovered schema version = %d, error = %v", version, err)
 	}
 }
 
