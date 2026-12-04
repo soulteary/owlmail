@@ -8,7 +8,7 @@
 | Passed | 1107 |
 | Failed | 0 |
 | Skipped | 3 |
-| Coverage | 79.82% |
+| Coverage | 79.80% |
 | Threshold | 0.00% |
 
 ### Packages
@@ -29,7 +29,7 @@
 | internal/maildev | pass | 11 | 0 | 80.61% |
 | internal/mailhtml | pass | 2 | 0 | 94.74% |
 | internal/mailserver | pass | 341 | 0 | 79.38% |
-| internal/mcpserver | pass | 19 | 0 | 84.07% |
+| internal/mcpserver | pass | 19 | 0 | 83.49% |
 | internal/outgoing | pass | 74 | 0 | 83.94% |
 | internal/relay | pass | 42 | 0 | 77.57% |
 | internal/sendmail | pass | 11 | 0 | 80.49% |
