@@ -40,7 +40,7 @@ func TestMCPStdioStartsReadOnlyMailboxAndStopsAtEOF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stdin.Close()
+	defer func() { _ = stdin.Close() }()
 	previousStdin := os.Stdin
 	os.Stdin = stdin
 	defer func() { os.Stdin = previousStdin }()
@@ -120,7 +120,7 @@ func TestApplicationStartsMCPUnderConfiguredBasePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
