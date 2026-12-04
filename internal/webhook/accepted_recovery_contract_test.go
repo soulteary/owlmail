@@ -45,7 +45,12 @@ func TestRecoverAcceptedWebhooksContinuesAfterOneDirectorySyncFailure(t *testing
 	if _, err := os.Stat(firstFence); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("retry did not finish the first email's fence: %v", err)
 	}
-	for _, want := range []string{"first-job", "second-job"} {
+	assertRecoveredWebhookDeliveryOrder(t, service, "first-job", "second-job")
+}
+
+func assertRecoveredWebhookDeliveryOrder(t *testing.T, service *Service, wantIDs ...string) {
+	t.Helper()
+	for _, want := range wantIDs {
 		available, err := service.flushOutbox()
 		if err != nil || !available {
 			t.Fatalf("draining recovered delivery %q: available=%t, error=%v", want, available, err)
