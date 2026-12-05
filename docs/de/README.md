@@ -40,7 +40,7 @@ in eigenen Verzeichnissen organisiert.
 
 ### Veröffentlichungen
 
-- **[Versionshinweise 0.15.1](../en/Release-0.15.1.md) · [0.14.0 release notes](../en/Release-0.14.0.md)** (English, [中文](../zh-CN/Release-0.15.1.md))
+- **[Versionshinweise 0.15.2](../en/Release-0.15.2.md) · [0.15.1 release notes](../en/Release-0.15.1.md)** (English, [中文](../zh-CN/Release-0.15.2.md))
 - **[Versionshinweise 0.9.0](../en/Release-0.9.0.md)** (English, [中文](../zh-CN/Release-0.9.0.md))
 - **[Veröffentlichungsprozess](../en/Releasing.md)** (English, [中文](../zh-CN/Releasing.md))
 
