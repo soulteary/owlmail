@@ -1,6 +1,6 @@
 # OwlMail × MailDev × MailCatcher × Mailpit: Feature, API, and Migration Guide
 
-Current stable release: 0.15.2. The source-reviewed comparison baseline below remains 0.10.0; its commit references are unchanged. See the [0.15.2 release notes](Release-0.15.2.md) for features added after that baseline.
+Current stable release: 0.15.3. The source-reviewed comparison baseline below remains 0.10.0; its commit references are unchanged. See the [0.15.3 release notes](Release-0.15.3.md) for features added after that baseline.
 
 > A source-based comparison for choosing a development mail server. It describes
 > verified behavior, not drop-in compatibility.

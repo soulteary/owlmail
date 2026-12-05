@@ -6,6 +6,10 @@ All notable changes to OwlMail are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-05
+
+- Add regression tests for canceling MCP cursor waits on shutdown and ignoring deliveries after the service closes.
+
 ## [0.15.2] - 2026-12-05
 
 - Update health-kit to v4.0.11, logger-kit to v3.0.9 and version-kit to v4.0.8.
@@ -742,7 +746,8 @@ release. The original tag and image remain unchanged.
 Earlier release notes remain available on the
 [GitHub Releases page](https://github.com/soulteary/owlmail/releases).
 
-[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/soulteary/owlmail/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/soulteary/owlmail/compare/v0.15.1...v0.15.2
 [0.15.0]: https://github.com/soulteary/owlmail/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/soulteary/owlmail/compare/v0.13.0...v0.14.0
