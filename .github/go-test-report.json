@@ -7,9 +7,9 @@
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 13201,
+    "covered_statements": 13200,
     "total_statements": 14662,
-    "percentage": 90.04,
+    "percentage": 90.03,
     "threshold": 0
   },
   "packages": [
@@ -116,7 +116,7 @@
       "status": "pass",
       "tests": 25,
       "failed": 0,
-      "coverage": 91.75
+      "coverage": 91.55
     },
     {
       "name": "internal/outgoing",
