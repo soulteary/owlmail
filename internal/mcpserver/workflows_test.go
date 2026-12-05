@@ -463,3 +463,45 @@ func TestCursorWaitReplaysRunAndExactEnvelopeRecipient(t *testing.T) {
 		t.Fatal("accepted ambiguous cursor filter")
 	}
 }
+
+func TestCursorWaitIsCanceledOnServiceShutdown(t *testing.T) {
+	mailbox := newTestMailbox(t)
+	service := newTestService(t, mailbox, time.Minute)
+	input := waitForEmailInput{After: mailbox.DeliveryCursor(), TimeoutSeconds: 30}
+	finished := make(chan error, 1)
+	go func() {
+		_, err := service.waitForEmail(t.Context(), nil, input)
+		finished <- err
+	}()
+
+	waitForWaiterCount(t, service, 1)
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-finished:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cursor wait returned %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("service shutdown did not wake the cursor wait")
+	}
+}
+
+func TestClosedWaiterHubIgnoresLateDelivery(t *testing.T) {
+	hub := newWaiterHub(1, 1)
+	waiter, err := hub.add("session", emailWaitFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.close()
+	hub.notify(&mailserver.Email{ID: "late"})
+	select {
+	case id := <-waiter.result:
+		t.Fatalf("closed waiter received email %q", id)
+	default:
+	}
+	if n := hub.count(); n != 0 {
+		t.Fatalf("closed hub retained %d waiters", n)
+	}
+}
