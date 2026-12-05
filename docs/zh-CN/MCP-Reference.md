@@ -1,9 +1,9 @@
 # MCP 参考
 
-OwlMail 0.15.1 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
+OwlMail 0.15.2 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
 提供同一套只读 MCP。MCP 是检查接口，不是邮箱管理 API。
 
-0.15.1 的邮件详情增加可选 `reply_to` 地址列表，用于表示有效
+0.15.2 的邮件详情增加可选 `reply_to` 地址列表，用于表示有效
 `Reply-To` 的回复目标。缺省、格式错误或重复头时省略；HTTP 和只读 stdio 目录恢复
 使用同一解析规则。列表摘要、搜索条件和工具写入权限保持原有契约。
 
