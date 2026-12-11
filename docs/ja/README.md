@@ -37,7 +37,7 @@ OwlMail のドキュメントへようこそ。文書は言語別のディレク
 
 ### リリース
 
-- **[0.15.4 リリースノート](../en/Release-0.15.4.md) · [0.15.3 release notes](../en/Release-0.15.3.md)** (English、[中文](../zh-CN/Release-0.15.4.md))
+- **[0.15.5 リリースノート](../en/Release-0.15.5.md) · [0.15.3 release notes](../en/Release-0.15.3.md)** (English、[中文](../zh-CN/Release-0.15.5.md))
 - **[0.9.0 リリースノート](../en/Release-0.9.0.md)** (English、[中文](../zh-CN/Release-0.9.0.md))
 - **[リリース手順](../en/Releasing.md)** (English、[中文](../zh-CN/Releasing.md))
 
