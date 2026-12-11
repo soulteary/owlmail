@@ -6,7 +6,7 @@ The release binaries and container use Go 1.27.5. The application configuration 
 
 ## Upgrade compatibility and rollback
 
-Follow the [upgrade and rollback procedure](Release-0.15.3.md#upgrade-compatibility-and-rollback) for an existing installation.
+Follow the [upgrade and rollback procedure](https://github.com/soulteary/owlmail/blob/v0.15.3/docs/en/Release-0.15.3.md#upgrade-compatibility-and-rollback) for an existing installation.
 
 ## Install
 
