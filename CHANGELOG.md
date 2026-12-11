@@ -6,9 +6,15 @@ All notable changes to OwlMail are documented in this file. The format follows
 
 ## [Unreleased]
 
-## [0.15.4] - 2026-12-12
+## [0.15.5] - 2026-12-12
 
+- Update `golang.org/x/net` to v0.64.0 to fix [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051).
 - Build the release binaries and container with Go 1.27.5.
+
+## [0.15.4] - 2026-12-12 (incomplete publication)
+
+- The release vulnerability check stopped publication before binaries or a container image were published.
+- Update the release build toolchain to Go 1.27.5.
 
 ## [0.15.3] - 2026-12-05
 
@@ -750,7 +756,8 @@ release. The original tag and image remain unchanged.
 Earlier release notes remain available on the
 [GitHub Releases page](https://github.com/soulteary/owlmail/releases).
 
-[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.4...HEAD
+[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.5...HEAD
+[0.15.5]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.5
 [0.15.4]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/soulteary/owlmail/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/soulteary/owlmail/compare/v0.15.1...v0.15.2

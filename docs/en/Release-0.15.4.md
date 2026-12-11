@@ -1,5 +1,7 @@
 # OwlMail 0.15.4
 
+> Incomplete publication. The vulnerability check stopped the `v0.15.4` workflow before artifacts were published. Use [OwlMail 0.15.5](Release-0.15.5.md) for installation.
+
 ## Changes since 0.15.3
 
 The release binaries and container use Go 1.27.5. The application configuration and mailbox format are unchanged.
