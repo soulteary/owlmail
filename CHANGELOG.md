@@ -6,6 +6,12 @@ All notable changes to OwlMail are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-16
+
+- Refresh the Go dependency stack, including `golang.org/x/crypto` to v0.62.0, `golang.org/x/net` to v0.65.0, Fiber v3.8.0, the AWS SDK v2 modules, the MCP Go SDK, and the shared OwlMail support libraries.
+- No service API, configuration key, persisted data format, or command-line flag changes.
+- See the [0.15.6 release notes](docs/en/Release-0.15.6.md).
+
 ## [0.15.5] - 2026-12-12
 
 - Update `golang.org/x/net` to v0.64.0 to fix [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051).
@@ -756,7 +762,8 @@ release. The original tag and image remain unchanged.
 Earlier release notes remain available on the
 [GitHub Releases page](https://github.com/soulteary/owlmail/releases).
 
-[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.5...HEAD
+[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.6...HEAD
+[0.15.6]: https://github.com/soulteary/owlmail/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.5
 [0.15.4]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/soulteary/owlmail/compare/v0.15.2...v0.15.3

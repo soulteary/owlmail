@@ -42,3 +42,32 @@ For repeatable deployment, record the published manifest digest and use
 - `owlmail-darwin-arm64` and `owlmail-darwin-arm64.spdx.json`
 - `owlmail-windows-amd64.exe` and `owlmail-windows-amd64.exe.spdx.json`
 - `owlmail-licenses.tar.gz`
+
+Linux amd64 download, verification, and launch example:
+
+```bash
+curl -fLO https://github.com/soulteary/owlmail/releases/download/v0.15.6/owlmail-linux-amd64
+curl -fLO https://github.com/soulteary/owlmail/releases/download/v0.15.6/checksums.txt
+curl -fLO https://github.com/soulteary/owlmail/releases/download/v0.15.6/checksums.txt.sigstore.json
+curl -fLO https://github.com/soulteary/owlmail/releases/download/v0.15.6/owlmail-licenses.tar.gz
+grep ' owlmail-linux-amd64$' checksums.txt | sha256sum -c -
+grep ' owlmail-licenses.tar.gz$' checksums.txt | sha256sum -c -
+gh attestation verify owlmail-linux-amd64 --repo soulteary/owlmail
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/soulteary/owlmail/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+tar -xzf owlmail-licenses.tar.gz
+chmod +x owlmail-linux-amd64
+./owlmail-linux-amd64
+```
+
+Keep the extracted `owlmail-licenses/` directory with redistributed binaries.
+
+```bash
+cosign verify \
+  --certificate-identity-regexp '^https://github.com/soulteary/owlmail/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/soulteary/owlmail:0.15.6
+```
