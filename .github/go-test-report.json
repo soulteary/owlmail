@@ -7,9 +7,9 @@
     "skipped": 3
   },
   "coverage": {
-    "covered_statements": 13203,
+    "covered_statements": 13202,
     "total_statements": 14662,
-    "percentage": 90.05,
+    "percentage": 90.04,
     "threshold": 0
   },
   "packages": [
@@ -109,7 +109,7 @@
       "status": "pass",
       "tests": 456,
       "failed": 0,
-      "coverage": 87.27
+      "coverage": 87.25
     },
     {
       "name": "internal/mcpserver",
