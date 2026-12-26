@@ -1,24 +1,24 @@
 {
   "schema_version": "1.0",
   "tests": {
-    "total": 1461,
-    "passed": 1458,
+    "total": 1485,
+    "passed": 1480,
     "failed": 0,
-    "skipped": 3
+    "skipped": 5
   },
   "coverage": {
-    "covered_statements": 13202,
-    "total_statements": 14662,
-    "percentage": 90.04,
+    "covered_statements": 13405,
+    "total_statements": 14890,
+    "percentage": 90.03,
     "threshold": 0
   },
   "packages": [
     {
       "name": "cmd/owlmail",
       "status": "pass",
-      "tests": 164,
+      "tests": 167,
       "failed": 0,
-      "coverage": 89.21
+      "coverage": 89.14
     },
     {
       "name": "examples/faults",
@@ -30,7 +30,14 @@
     {
       "name": "examples/testing/go",
       "status": "pass",
-      "tests": 5,
+      "tests": 6,
+      "failed": 0,
+      "coverage": null
+    },
+    {
+      "name": "examples/testing/mcp",
+      "status": "pass",
+      "tests": 2,
       "failed": 0,
       "coverage": null
     },
@@ -65,9 +72,9 @@
     {
       "name": "internal/config",
       "status": "pass",
-      "tests": 62,
+      "tests": 64,
       "failed": 0,
-      "coverage": 93.94
+      "coverage": 94.11
     },
     {
       "name": "internal/emailcheck",
@@ -107,16 +114,16 @@
     {
       "name": "internal/mailserver",
       "status": "pass",
-      "tests": 456,
+      "tests": 461,
       "failed": 0,
-      "coverage": 87.25
+      "coverage": 87.2
     },
     {
       "name": "internal/mcpserver",
       "status": "pass",
-      "tests": 27,
+      "tests": 37,
       "failed": 0,
-      "coverage": 92.13
+      "coverage": 91.93
     },
     {
       "name": "internal/outgoing",
@@ -128,9 +135,9 @@
     {
       "name": "internal/relay",
       "status": "pass",
-      "tests": 70,
+      "tests": 71,
       "failed": 0,
-      "coverage": 91.11
+      "coverage": 91.1
     },
     {
       "name": "internal/sendmail",
