@@ -14,6 +14,7 @@ All notable changes to OwlMail are documented in this file. The format follows
 - Hide the personal inbox during foreground identity checks and clear old messages if verification fails. A timed-out preview can no longer block future polls.
 - Add [isolated CLI and recovery checks](docs/en/Multiuser-Candidate.md) for personal inboxes. The normal executable still rejects multiuser startup.
 - Add repeatable, offline SIM-Orchard exercises for multiuser identity, notification delivery and recovery. See the [0.16.0 release notes](docs/en/Release-0.16.0.md).
+- On Linux arm64, Podman 5.8.3 did not schedule the health check included in the published image. Set the [container health command explicitly](docs/en/Release-0.16.0.md#published-image-and-podman-health-checks) if no health status appears.
 
 ## [0.15.6] - 2026-12-16
 
