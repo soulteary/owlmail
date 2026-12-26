@@ -6,7 +6,7 @@ routes. The unversioned routes remain available for existing OwlMail clients and
 for common MailDev-style workflows, but they are not a promise of exact MailDev
 protocol compatibility.
 
-**Version scope:** this page describes OwlMail **0.15.6**, including cursor waits, test-run selectors, email checks, delivery history, and manual retries. These additions are absent from the original `v0.10.1`; users of that release should use the
+**Version scope:** this page describes OwlMail **0.16.0**, including cursor waits, test-run selectors, email checks, delivery history, and manual retries. These additions are absent from the original `v0.10.1`; users of that release should use the
 [tagged 0.10.1 API reference](https://github.com/soulteary/owlmail/blob/v0.10.1/docs/en/API-Reference.md).
 
 ## Base URL and authentication
@@ -37,11 +37,9 @@ curl -u admin:secret http://localhost:1080/api/v1/emails
 
 ### Browser origin validation
 
-Every request that carries an `Origin` header is validated, whether or not Basic
-Auth is configured. This is not a credential check: with no credentials it is
-the only thing protecting the response body, and binding to loopback does not
-substitute for it, because the browser running an attacker's page is on the same
-machine as the listener.
+By default, OwlMail checks the `Origin` header whenever a request includes it,
+even if Basic Auth is disabled. A browser on the same machine can reach a
+loopback listener, so keep origin checks enabled even for local development.
 
 An `Origin` is accepted when it matches the request's own origin, one of the
 listener's origins (the configured Web host and the loopback names at the Web
@@ -65,8 +63,9 @@ named origin, so a typo cannot silently widen a narrow list. Under the opt-out
 the response carries the uncredentialed `Access-Control-Allow-Origin: *` rather
 than an echo of the caller.
 
-`/mcp` is governed by its own, stricter policy and its own
-`-mcp-allowed-origins` list; see the [MCP reference](./MCP-Reference.md).
+`/mcp` has its own `-mcp-allowed-origins` list. When you enable any
+[optional HTTP tool](./MCP-Reference.md#optional-http-tools), OwlMail rejects
+`*` in either origin list at startup.
 
 ## OpenAPI 3.1 contract
 
@@ -299,10 +298,10 @@ A release build returns version provenance similar to:
 
 ```json
 {
-  "version": "0.15.6",
+  "version": "0.16.0",
   "commit": "<full Git commit SHA>",
   "build_date": "<UTC RFC 3339 timestamp>",
-  "branch": "v0.15.6",
+  "branch": "v0.16.0",
   "go_version": "go1.27.5",
   "platform": "linux/amd64",
   "compiler": "gc"

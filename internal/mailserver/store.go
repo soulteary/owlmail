@@ -364,6 +364,10 @@ func (ms *MailServer) GetAllEmail() []*Email {
 
 // DeleteEmail deletes an email by ID
 func (ms *MailServer) DeleteEmail(id string) error {
+	return ms.deleteEmail(id, false)
+}
+
+func (ms *MailServer) deleteEmail(id string, dryRun bool) error {
 	// Validate email ID to prevent path traversal
 	if err := validateEmailID(id); err != nil {
 		return fmt.Errorf("invalid email ID: %w", err)
@@ -379,9 +383,11 @@ func (ms *MailServer) DeleteEmail(id string) error {
 		ms.storeMutex.RUnlock()
 		return ErrEmailNotFound
 	}
-	email = cloneEmail(email)
+	if !dryRun {
+		email = cloneEmail(email)
+	}
 	ms.storeMutex.RUnlock()
-	if ms.beforeEmailDelete != nil {
+	if !dryRun && ms.beforeEmailDelete != nil {
 		if err := ms.beforeEmailDelete(id); err != nil {
 			return fmt.Errorf("delete email rejected: %w", err)
 		}
@@ -390,6 +396,9 @@ func (ms *MailServer) DeleteEmail(id string) error {
 		return fmt.Errorf("delete email rejected: mailbox index is stored inside the email attachment directory")
 	}
 
+	if dryRun {
+		return nil
+	}
 	if err := ms.ensureDeletionFence(id); err != nil {
 		return err
 	}
@@ -403,7 +412,7 @@ func (ms *MailServer) DeleteEmail(id string) error {
 	if ms.requireOwnership {
 		common.Log("Deleting owned email: id: %s", email.ID)
 	} else {
-		common.Log("Deleting email - %s, id: %s", email.Subject, email.ID)
+		common.Log("Deleting email: id: %s", id)
 	}
 
 	// Emit delete event
@@ -638,6 +647,10 @@ func (ms *MailServer) ReadAllEmail() (int, error) {
 
 // ReadEmail marks a single email as read
 func (ms *MailServer) ReadEmail(id string) error {
+	// A concurrent delete removes metadata before dropping the in-memory
+	// entry. Serialize with it so a read cannot recreate the sidecar.
+	ms.storageTransactionMutex.RLock()
+	defer ms.storageTransactionMutex.RUnlock()
 	ms.storeMutex.Lock()
 	if email, exists := ms.storeByID[id]; exists {
 		previous := email.Read
@@ -654,7 +667,7 @@ func (ms *MailServer) ReadEmail(id string) error {
 		return nil
 	}
 	ms.storeMutex.Unlock()
-	return fmt.Errorf("email not found")
+	return ErrEmailNotFound
 }
 
 // GetEmailStats returns email statistics

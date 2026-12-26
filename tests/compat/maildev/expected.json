@@ -1,0 +1,1450 @@
+{
+  "disabled": {
+    "DELETE /api/email/:id": 404,
+    "DELETE /api/email/all": 404,
+    "GET /api/config": 404,
+    "GET /api/email": 404,
+    "GET /api/email/:id": 404,
+    "GET /api/email/:id/attachment/:filename": 404,
+    "GET /api/email/:id/download": 404,
+    "GET /api/email/:id/html": 404,
+    "GET /api/email/:id/source": 404,
+    "GET /api/email/summary": 404,
+    "GET /api/healthz": 404,
+    "GET /api/reloadMailsFromDirectory": 404,
+    "PATCH /api/email/read-all": 404,
+    "POST /api/email/:id/relay": 404,
+    "POST /api/email/:id/relay/:relayTo": 404,
+    "POST /api/email/delete": 404
+  },
+  "native": {
+    "detail": {
+      "http": 200,
+      "read": false,
+      "unread": 3
+    },
+    "original": {
+      "accepted": 202,
+      "job": {
+        "attempts": 1,
+        "recipients": [
+          "qa@example.test"
+        ],
+        "status": "succeeded"
+      }
+    },
+    "override": {
+      "accepted": 202,
+      "job": {
+        "attempts": 1,
+        "recipients": [
+          "alt@example.test"
+        ],
+        "status": "succeeded"
+      }
+    }
+  },
+  "releases": {
+    "MailDev": "3.0.1",
+    "OwlMail": "0.15.6"
+  },
+  "routes": {
+    "DELETE /api/email/:id": {
+      "MailDev": {
+        "first": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "pending": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "repeat": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "OwlMail": {
+        "first": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "pending": {
+          "body": {
+            "error": "Email has a pending relay job"
+          },
+          "status": 409,
+          "type": "application/json; charset=utf-8"
+        },
+        "repeat": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "DELETE /api/email/all": {
+      "both": {
+        "first": {
+          "body": true,
+          "remaining": 0,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "repeat": {
+          "body": true,
+          "remaining": 0,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "match"
+    },
+    "GET /api/config": {
+      "MailDev": {
+        "explicit_port": {
+          "body": {
+            "isOutgoingEnabled": true,
+            "outgoingHost": "127.0.0.1",
+            "smtpPort": 1025,
+            "version": "<product-version>"
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "os_port": {
+          "body": {
+            "isOutgoingEnabled": true,
+            "outgoingHost": "127.0.0.1",
+            "smtpPort": 1025,
+            "version": "<product-version>"
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "OwlMail": {
+        "explicit_port": {
+          "body": {
+            "isOutgoingEnabled": true,
+            "outgoingHost": "127.0.0.1",
+            "smtpPort": "<bound SMTP port>",
+            "version": "<product-version>"
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "os_port": {
+          "body": {
+            "isOutgoingEnabled": true,
+            "outgoingHost": "127.0.0.1",
+            "smtpPort": "<bound SMTP port>",
+            "version": "<product-version>"
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "GET /api/email": {
+      "MailDev": {
+        "address": {
+          "body": [
+            "<sample>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "all": {
+          "body": [
+            {
+              "attachments": [
+                {
+                  "contentDisposition": "inline",
+                  "contentId": "pixel@example.test",
+                  "contentType": "image/gif",
+                  "filename": "pixel.gif",
+                  "generatedFileName": "b0b58635bcacc6ec925315cb01083645.gif",
+                  "size": 34
+                },
+                {
+                  "contentDisposition": "attachment",
+                  "contentId": "one@example.test",
+                  "contentType": "text/plain",
+                  "filename": "same.txt",
+                  "generatedFileName": "491030e3b8cb9a8851778bf78e0b046c.txt",
+                  "size": 6
+                },
+                {
+                  "contentDisposition": "attachment",
+                  "contentId": "two@example.test",
+                  "contentType": "text/plain",
+                  "filename": "same.txt",
+                  "generatedFileName": "408a860ce4fae845bd6d98e9d3232a0c.txt",
+                  "size": 7
+                }
+              ],
+              "calculatedBcc": [],
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test",
+                  "args": {
+                    "SIZE": "1172"
+                  }
+                },
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test",
+                  "name": "Sample Sender"
+                }
+              ],
+              "headers": {
+                "message-id": "<fixture@example.test>",
+                "mime-version": "1.0",
+                "subject": "你好"
+              },
+              "html": "<p>Fixture HTML.</p><img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\" alt=\"pixel\">",
+              "id": "<sample>",
+              "read": false,
+              "replyTo": [
+                {
+                  "address": "help@example.test",
+                  "name": "Test Help"
+                }
+              ],
+              "size": 1172,
+              "sizeHuman": "1.14 KB",
+              "source": "<instance>/mail/<sample>.eml",
+              "subject": "你好",
+              "text": "Fixture plain text.",
+              "time": "2026-12-01T10:00:00.000Z",
+              "to": [
+                {
+                  "address": "qa@example.test",
+                  "name": "Test Inbox"
+                }
+              ]
+            },
+            {
+              "attachments": [],
+              "calculatedBcc": [],
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test",
+                  "args": {
+                    "SIZE": "183"
+                  }
+                },
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test",
+                  "name": ""
+                }
+              ],
+              "headers": {
+                "message-id": "<second@example.test>",
+                "subject": "second"
+              },
+              "id": "<second>",
+              "read": false,
+              "size": 183,
+              "sizeHuman": "183 Bytes",
+              "source": "<instance>/mail/<second>.eml",
+              "subject": "second",
+              "text": "Fixture second\n",
+              "time": "2026-12-01T10:02:00.000Z",
+              "to": [
+                {
+                  "address": "qa@example.test",
+                  "name": ""
+                }
+              ]
+            },
+            {
+              "attachments": [],
+              "calculatedBcc": [],
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test",
+                  "args": {
+                    "SIZE": "180"
+                  }
+                },
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test",
+                  "name": ""
+                }
+              ],
+              "headers": {
+                "message-id": "<third@example.test>",
+                "subject": "third"
+              },
+              "id": "<third>",
+              "read": false,
+              "size": 180,
+              "sizeHuman": "180 Bytes",
+              "source": "<instance>/mail/<third>.eml",
+              "subject": "third",
+              "text": "Fixture third\n",
+              "time": "2026-12-01T10:03:00.000Z",
+              "to": [
+                {
+                  "address": "qa@example.test",
+                  "name": ""
+                }
+              ]
+            }
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "descending": {
+          "body": [
+            "<second>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "filtered": {
+          "body": [
+            "<third>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "OwlMail": {
+        "address": {
+          "body": [
+            "<sample>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "all": {
+          "body": [
+            {
+              "attachments": [
+                {
+                  "contentDisposition": "inline",
+                  "contentId": "pixel@example.test",
+                  "contentType": "image/gif",
+                  "filename": "pixel.gif",
+                  "generatedFileName": "b0b58635bcacc6ec925315cb01083645.gif",
+                  "size": 34
+                },
+                {
+                  "contentDisposition": "attachment",
+                  "contentId": "one@example.test",
+                  "contentType": "text/plain",
+                  "filename": "same.txt",
+                  "generatedFileName": "491030e3b8cb9a8851778bf78e0b046c.txt",
+                  "size": 6
+                },
+                {
+                  "contentDisposition": "attachment",
+                  "contentId": "two@example.test",
+                  "contentType": "text/plain",
+                  "filename": "same.txt",
+                  "generatedFileName": "408a860ce4fae845bd6d98e9d3232a0c.txt",
+                  "size": 7
+                }
+              ],
+              "calculatedBcc": [],
+              "date": "2026-12-01T10:00:00Z",
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test"
+                },
+                "host": "fixture.test",
+                "remoteAddress": "127.0.0.1:<port>",
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test",
+                  "name": "Sample Sender"
+                }
+              ],
+              "headers": {
+                "content-type": "multipart/mixed; boundary=\"outer\"",
+                "date": "Tue, 01 Dec 2026 10:00:00 +0000",
+                "from": "Sample Sender <sender@example.test>",
+                "message-id": "<fixture@example.test>",
+                "mime-version": "1.0",
+                "reply-to": "Test Help <help@example.test>",
+                "subject": "=?UTF-8?B?5L2g5aW9?=",
+                "to": "Test Inbox <qa@example.test>"
+              },
+              "html": "<p>Fixture HTML.</p><img src=\"cid:pixel@example.test\" alt=\"pixel\">",
+              "id": "<sample>",
+              "read": false,
+              "replyTo": [
+                {
+                  "address": "help@example.test",
+                  "name": "Test Help"
+                }
+              ],
+              "size": 1172,
+              "sizeHuman": "1.14 KB",
+              "source": "<instance>/mail/<sample>.eml",
+              "subject": "你好",
+              "text": "Fixture plain text.",
+              "time": "2026-12-01T10:00:00Z",
+              "to": [
+                {
+                  "address": "qa@example.test",
+                  "name": "Test Inbox"
+                }
+              ]
+            },
+            {
+              "attachments": [],
+              "calculatedBcc": [],
+              "date": "2026-12-01T10:02:00Z",
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test"
+                },
+                "host": "fixture.test",
+                "remoteAddress": "127.0.0.1:<port>",
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test"
+                }
+              ],
+              "headers": {
+                "content-type": "text/plain",
+                "date": "Tue, 01 Dec 2026 10:02:00 +0000",
+                "from": "sender@example.test",
+                "message-id": "<second@example.test>",
+                "subject": "second",
+                "to": "qa@example.test"
+              },
+              "id": "<second>",
+              "read": false,
+              "size": 183,
+              "sizeHuman": "183 Bytes",
+              "source": "<instance>/mail/<second>.eml",
+              "subject": "second",
+              "text": "Fixture second",
+              "time": "2026-12-01T10:02:00Z",
+              "to": [
+                {
+                  "address": "qa@example.test"
+                }
+              ]
+            },
+            {
+              "attachments": [],
+              "calculatedBcc": [],
+              "date": "2026-12-01T10:03:00Z",
+              "envelope": {
+                "from": {
+                  "address": "sender@example.test"
+                },
+                "host": "fixture.test",
+                "remoteAddress": "127.0.0.1:<port>",
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              },
+              "from": [
+                {
+                  "address": "sender@example.test"
+                }
+              ],
+              "headers": {
+                "content-type": "text/plain",
+                "date": "Tue, 01 Dec 2026 10:03:00 +0000",
+                "from": "sender@example.test",
+                "message-id": "<third@example.test>",
+                "subject": "third",
+                "to": "qa@example.test"
+              },
+              "id": "<third>",
+              "read": false,
+              "size": 180,
+              "sizeHuman": "180 Bytes",
+              "source": "<instance>/mail/<third>.eml",
+              "subject": "third",
+              "text": "Fixture third",
+              "time": "2026-12-01T10:03:00Z",
+              "to": [
+                {
+                  "address": "qa@example.test"
+                }
+              ]
+            }
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "descending": {
+          "body": [
+            "<second>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "filtered": {
+          "body": [
+            "<third>"
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "GET /api/email/:id": {
+      "MailDev": {
+        "first": {
+          "body": {
+            "attachments": [
+              {
+                "contentDisposition": "inline",
+                "contentId": "pixel@example.test",
+                "contentType": "image/gif",
+                "filename": "pixel.gif",
+                "generatedFileName": "b0b58635bcacc6ec925315cb01083645.gif",
+                "size": 34
+              },
+              {
+                "contentDisposition": "attachment",
+                "contentId": "one@example.test",
+                "contentType": "text/plain",
+                "filename": "same.txt",
+                "generatedFileName": "491030e3b8cb9a8851778bf78e0b046c.txt",
+                "size": 6
+              },
+              {
+                "contentDisposition": "attachment",
+                "contentId": "two@example.test",
+                "contentType": "text/plain",
+                "filename": "same.txt",
+                "generatedFileName": "408a860ce4fae845bd6d98e9d3232a0c.txt",
+                "size": 7
+              }
+            ],
+            "calculatedBcc": [],
+            "envelope": {
+              "from": {
+                "address": "sender@example.test",
+                "args": {
+                  "SIZE": "1172"
+                }
+              },
+              "to": [
+                {
+                  "address": "qa@example.test"
+                }
+              ]
+            },
+            "from": [
+              {
+                "address": "sender@example.test",
+                "name": "Sample Sender"
+              }
+            ],
+            "headers": {
+              "message-id": "<fixture@example.test>",
+              "mime-version": "1.0",
+              "subject": "你好"
+            },
+            "html": "<p>Fixture HTML.</p><img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\" alt=\"pixel\">",
+            "id": "<sample>",
+            "read": true,
+            "replyTo": [
+              {
+                "address": "help@example.test",
+                "name": "Test Help"
+              }
+            ],
+            "size": 1172,
+            "sizeHuman": "1.14 KB",
+            "source": "<instance>/mail/<sample>.eml",
+            "subject": "你好",
+            "text": "Fixture plain text.",
+            "time": "2026-12-01T10:00:00.000Z",
+            "to": [
+              {
+                "address": "qa@example.test",
+                "name": "Test Inbox"
+              }
+            ]
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "unread_after_first": 2,
+        "unread_after_repeat": 2
+      },
+      "OwlMail": {
+        "first": {
+          "body": {
+            "attachments": [
+              {
+                "contentDisposition": "inline",
+                "contentId": "pixel@example.test",
+                "contentType": "image/gif",
+                "filename": "pixel.gif",
+                "generatedFileName": "b0b58635bcacc6ec925315cb01083645.gif",
+                "size": 34
+              },
+              {
+                "contentDisposition": "attachment",
+                "contentId": "one@example.test",
+                "contentType": "text/plain",
+                "filename": "same.txt",
+                "generatedFileName": "491030e3b8cb9a8851778bf78e0b046c.txt",
+                "size": 6
+              },
+              {
+                "contentDisposition": "attachment",
+                "contentId": "two@example.test",
+                "contentType": "text/plain",
+                "filename": "same.txt",
+                "generatedFileName": "408a860ce4fae845bd6d98e9d3232a0c.txt",
+                "size": 7
+              }
+            ],
+            "calculatedBcc": [],
+            "date": "2026-12-01T10:00:00Z",
+            "envelope": {
+              "from": {
+                "address": "sender@example.test"
+              },
+              "host": "fixture.test",
+              "remoteAddress": "127.0.0.1:<port>",
+              "to": [
+                {
+                  "address": "qa@example.test"
+                }
+              ]
+            },
+            "from": [
+              {
+                "address": "sender@example.test",
+                "name": "Sample Sender"
+              }
+            ],
+            "headers": {
+              "content-type": "multipart/mixed; boundary=\"outer\"",
+              "date": "Tue, 01 Dec 2026 10:00:00 +0000",
+              "from": "Sample Sender <sender@example.test>",
+              "message-id": "<fixture@example.test>",
+              "mime-version": "1.0",
+              "reply-to": "Test Help <help@example.test>",
+              "subject": "=?UTF-8?B?5L2g5aW9?=",
+              "to": "Test Inbox <qa@example.test>"
+            },
+            "html": "<p>Fixture HTML.</p><img src=\"cid:pixel@example.test\" alt=\"pixel\">",
+            "id": "<sample>",
+            "read": true,
+            "replyTo": [
+              {
+                "address": "help@example.test",
+                "name": "Test Help"
+              }
+            ],
+            "size": 1172,
+            "sizeHuman": "1.14 KB",
+            "source": "<instance>/mail/<sample>.eml",
+            "subject": "你好",
+            "text": "Fixture plain text.",
+            "time": "2026-12-01T10:00:00Z",
+            "to": [
+              {
+                "address": "qa@example.test",
+                "name": "Test Inbox"
+              }
+            ]
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "unread_after_first": 2,
+        "unread_after_repeat": 2
+      },
+      "status": "known_difference"
+    },
+    "GET /api/email/:id/attachment/:filename": {
+      "both": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_part": {
+          "body": {
+            "error": "Attachment not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "one@example.test": {
+          "body": {
+            "bytes": 6,
+            "sha256": "b640e840b19d378660b32fb51ae18d67dccb4a8596a29e7bd72c1b2ae5928f41"
+          },
+          "status": 200,
+          "type": "text/plain"
+        },
+        "pixel@example.test": {
+          "body": {
+            "bytes": 34,
+            "sha256": "1e85ec81b9800b4c443d39caca0d0926089a3ac201120db1ceb45b93789480b8"
+          },
+          "status": 200,
+          "type": "image/gif"
+        },
+        "two@example.test": {
+          "body": {
+            "bytes": 7,
+            "sha256": "480c2336b410f1ad5f8bf1b28944490255804b65350c527787e74ebdd511e3a4"
+          },
+          "status": 200,
+          "type": "text/plain"
+        }
+      },
+      "status": "match"
+    },
+    "GET /api/email/:id/download": {
+      "both": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "sample": {
+          "body": {
+            "bytes": 1172,
+            "sha256": "b62ee1062e4194bfd805a691f43be7cd14fc8dfc8f0443df7b0715bf2167c8f7"
+          },
+          "disposition": "attachment; filename=<sample>.eml",
+          "status": 200,
+          "type": "message/rfc822"
+        }
+      },
+      "status": "match"
+    },
+    "GET /api/email/:id/html": {
+      "MailDev": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "plain_message": {
+          "body": {
+            "error": "Email has no HTML content"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "sample": {
+          "body": "<html><head></head><body><p>Fixture HTML.</p><img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\" alt=\"pixel\"></body></html>",
+          "status": 200,
+          "type": "text/html"
+        }
+      },
+      "OwlMail": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "plain_message": {
+          "body": {
+            "error": "Email has no HTML content"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "sample": {
+          "body": "<p>Fixture HTML.</p><img src=\"/api/email/<sample>/attachment/b0b58635bcacc6ec925315cb01083645.gif\" alt=\"pixel\">",
+          "status": 200,
+          "type": "text/html; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "GET /api/email/:id/source": {
+      "MailDev": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "sample": {
+          "body": {
+            "bytes": 1172,
+            "sha256": "b62ee1062e4194bfd805a691f43be7cd14fc8dfc8f0443df7b0715bf2167c8f7"
+          },
+          "status": 200,
+          "type": ""
+        }
+      },
+      "OwlMail": {
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 404,
+          "type": "application/json; charset=utf-8"
+        },
+        "sample": {
+          "body": {
+            "bytes": 1172,
+            "sha256": "b62ee1062e4194bfd805a691f43be7cd14fc8dfc8f0443df7b0715bf2167c8f7"
+          },
+          "status": 200,
+          "type": "application/octet-stream"
+        }
+      },
+      "status": "known_difference"
+    },
+    "GET /api/email/summary": {
+      "MailDev": {
+        "page": {
+          "body": {
+            "items": [
+              {
+                "attachmentCount": 0,
+                "from": [
+                  {
+                    "address": "sender@example.test",
+                    "name": ""
+                  }
+                ],
+                "id": "<second>",
+                "preview": "Fixture second",
+                "read": false,
+                "size": 183,
+                "sizeHuman": "183 Bytes",
+                "subject": "second",
+                "time": "2026-12-01T10:02:00.000Z",
+                "to": [
+                  {
+                    "address": "qa@example.test",
+                    "name": ""
+                  }
+                ]
+              }
+            ],
+            "limit": 1,
+            "skip": 1,
+            "storeTotal": 3,
+            "total": 3,
+            "unread": 3
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "search": {
+          "body": {
+            "items": [
+              {
+                "attachmentCount": 3,
+                "from": [
+                  {
+                    "address": "sender@example.test",
+                    "name": "Sample Sender"
+                  }
+                ],
+                "id": "<sample>",
+                "preview": "Fixture plain text.",
+                "read": false,
+                "size": 1172,
+                "sizeHuman": "1.14 KB",
+                "subject": "你好",
+                "time": "2026-12-01T10:00:00.000Z",
+                "to": [
+                  {
+                    "address": "qa@example.test",
+                    "name": "Test Inbox"
+                  }
+                ]
+              }
+            ],
+            "limit": 1,
+            "skip": 0,
+            "storeTotal": 3,
+            "total": 3,
+            "unread": 3
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "OwlMail": {
+        "page": {
+          "body": {
+            "items": [
+              {
+                "attachmentCount": 0,
+                "from": [
+                  {
+                    "address": "sender@example.test"
+                  }
+                ],
+                "id": "<second>",
+                "preview": "Fixture second",
+                "read": false,
+                "size": 183,
+                "sizeHuman": "183 Bytes",
+                "subject": "second",
+                "time": "2026-12-01T10:02:00Z",
+                "to": [
+                  {
+                    "address": "qa@example.test"
+                  }
+                ]
+              }
+            ],
+            "limit": 1,
+            "skip": 1,
+            "storeTotal": 3,
+            "total": 3,
+            "unread": 3
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "search": {
+          "body": {
+            "items": [
+              {
+                "attachmentCount": 3,
+                "from": [
+                  {
+                    "address": "sender@example.test",
+                    "name": "Sample Sender"
+                  }
+                ],
+                "id": "<sample>",
+                "preview": "Fixture plain text.",
+                "read": false,
+                "size": 1172,
+                "sizeHuman": "1.14 KB",
+                "subject": "你好",
+                "time": "2026-12-01T10:00:00Z",
+                "to": [
+                  {
+                    "address": "qa@example.test",
+                    "name": "Test Inbox"
+                  }
+                ]
+              }
+            ],
+            "limit": 1,
+            "skip": 0,
+            "storeTotal": 3,
+            "total": 3,
+            "unread": 3
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "GET /api/healthz": {
+      "both": {
+        "get": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "match"
+    },
+    "GET /api/reloadMailsFromDirectory": {
+      "MailDev": {
+        "after_reload": [
+          {
+            "attachments": 3,
+            "read": true,
+            "relayedTo": [
+              "alt@example.test"
+            ],
+            "subject": "你好"
+          },
+          {
+            "attachments": 0,
+            "read": true,
+            "relayedTo": null,
+            "subject": "imported"
+          }
+        ],
+        "after_restart": [
+          {
+            "attachments": 3,
+            "read": true,
+            "relayedTo": [
+              "alt@example.test"
+            ],
+            "subject": "你好"
+          },
+          {
+            "attachments": 0,
+            "read": true,
+            "relayedTo": null,
+            "subject": "imported"
+          }
+        ],
+        "reload": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "OwlMail": {
+        "after_reload": [
+          {
+            "attachments": 3,
+            "read": true,
+            "relayedTo": [
+              "alt@example.test"
+            ],
+            "subject": "你好"
+          },
+          {
+            "attachments": 0,
+            "read": false,
+            "relayedTo": null,
+            "subject": "imported"
+          }
+        ],
+        "after_restart": [
+          {
+            "attachments": 3,
+            "read": true,
+            "relayedTo": [
+              "alt@example.test"
+            ],
+            "subject": "你好"
+          },
+          {
+            "attachments": 0,
+            "read": false,
+            "relayedTo": null,
+            "subject": "imported"
+          }
+        ],
+        "reload": {
+          "body": true,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "known_difference"
+    },
+    "PATCH /api/email/read-all": {
+      "both": {
+        "first": {
+          "body": 2,
+          "status": 200,
+          "type": "application/json; charset=utf-8",
+          "unread": 0
+        },
+        "repeat": {
+          "body": 0,
+          "status": 200,
+          "type": "application/json; charset=utf-8",
+          "unread": 0
+        }
+      },
+      "status": "match"
+    },
+    "POST /api/email/:id/relay": {
+      "MailDev": {
+        "accepted": {
+          "body": true,
+          "envelope": [
+            [
+              "qa@example.test"
+            ]
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "delayed": {
+          "body": true,
+          "remaining_after_ack": 1,
+          "returned_before_ack": false,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "rejected": {
+          "body": {
+            "error": "Message failed: 550 5.7.1 local test rejection"
+          },
+          "envelope": [
+            [
+              "qa@example.test"
+            ]
+          ],
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "stored_after": {
+          "relayedTo": [
+            "qa@example.test"
+          ],
+          "to": [
+            {
+              "address": "qa@example.test",
+              "name": "Test Inbox"
+            }
+          ]
+        }
+      },
+      "OwlMail": {
+        "accepted": {
+          "body": true,
+          "envelope": [
+            [
+              "qa@example.test"
+            ]
+          ],
+          "location": "/api/v1/relay-jobs/<job>",
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "delayed": {
+          "after_ack": {
+            "attempts": 1,
+            "recipients": [
+              "qa@example.test"
+            ],
+            "status": "succeeded"
+          },
+          "body": {
+            "error": "context deadline exceeded"
+          },
+          "remaining_after_ack": 1,
+          "returned_before_ack": true,
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "relay job not found or expired: email was not found"
+          },
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "rejected": {
+          "body": {
+            "error": "relay failed: permanent_smtp"
+          },
+          "envelope": [
+            [
+              "qa@example.test"
+            ]
+          ],
+          "location": "/api/v1/relay-jobs/<job>",
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "stored_after": {
+          "relayedTo": [
+            "qa@example.test"
+          ],
+          "to": [
+            {
+              "address": "qa@example.test",
+              "name": "Test Inbox"
+            }
+          ]
+        }
+      },
+      "status": "known_difference"
+    },
+    "POST /api/email/:id/relay/:relayTo": {
+      "MailDev": {
+        "accepted": {
+          "body": true,
+          "envelope": [
+            [
+              "alt@example.test"
+            ]
+          ],
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "delayed": {
+          "body": true,
+          "remaining_after_ack": 1,
+          "returned_before_ack": false,
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "invalid": {
+          "body": {
+            "error": "Incorrect email address provided: invalid"
+          },
+          "status": 400,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "Email was not found"
+          },
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "rejected": {
+          "body": {
+            "error": "Message failed: 550 5.7.1 local test rejection"
+          },
+          "envelope": [
+            [
+              "alt@example.test"
+            ]
+          ],
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "stored_after": {
+          "relayedTo": [
+            "alt@example.test"
+          ],
+          "to": [
+            {
+              "address": "alt@example.test"
+            }
+          ]
+        }
+      },
+      "OwlMail": {
+        "accepted": {
+          "body": true,
+          "envelope": [
+            [
+              "alt@example.test"
+            ]
+          ],
+          "location": "/api/v1/relay-jobs/<job>",
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "delayed": {
+          "after_ack": {
+            "attempts": 1,
+            "recipients": [
+              "alt@example.test"
+            ],
+            "status": "succeeded"
+          },
+          "body": {
+            "error": "context deadline exceeded"
+          },
+          "remaining_after_ack": 1,
+          "returned_before_ack": true,
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "invalid": {
+          "body": {
+            "error": "Incorrect email address provided: invalid"
+          },
+          "status": 400,
+          "type": "application/json; charset=utf-8"
+        },
+        "missing_message": {
+          "body": {
+            "error": "relay job not found or expired: email was not found"
+          },
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "rejected": {
+          "body": {
+            "error": "relay failed: permanent_smtp"
+          },
+          "envelope": [
+            [
+              "alt@example.test"
+            ]
+          ],
+          "location": "/api/v1/relay-jobs/<job>",
+          "status": 500,
+          "type": "application/json; charset=utf-8"
+        },
+        "stored_after": {
+          "relayedTo": [
+            "alt@example.test"
+          ],
+          "to": [
+            {
+              "address": "qa@example.test",
+              "name": "Test Inbox"
+            }
+          ]
+        }
+      },
+      "status": "known_difference"
+    },
+    "POST /api/email/delete": {
+      "both": {
+        "first": {
+          "body": {
+            "deleted": [
+              "<third>"
+            ],
+            "notFound": [
+              "missing"
+            ]
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        },
+        "invalid": {
+          "body": {
+            "error": "Request body must include an ids array of email IDs"
+          },
+          "status": 400,
+          "type": "application/json; charset=utf-8"
+        },
+        "repeat": {
+          "body": {
+            "deleted": [],
+            "notFound": [
+              "<third>",
+              "missing"
+            ]
+          },
+          "status": 200,
+          "type": "application/json; charset=utf-8"
+        }
+      },
+      "status": "match"
+    }
+  },
+  "rules": {
+    "allow_then_deny": {
+      "MailDev": [
+        [
+          "control@ok.test"
+        ]
+      ],
+      "OwlMail": [
+        [
+          "control@ok.test"
+        ],
+        [
+          "qa@example.test"
+        ]
+      ],
+      "control": "control@ok.test",
+      "rules": [
+        {
+          "allow": "*"
+        },
+        {
+          "deny": "*@example.test"
+        }
+      ],
+      "status": "known_difference",
+      "target": "qa@example.test"
+    },
+    "unmatched_allow": {
+      "MailDev": [
+        [
+          "other@example.test"
+        ],
+        [
+          "qa@example.test"
+        ]
+      ],
+      "OwlMail": [
+        [
+          "qa@example.test"
+        ]
+      ],
+      "control": "qa@example.test",
+      "rules": [
+        {
+          "allow": "qa@example.test"
+        }
+      ],
+      "status": "known_difference",
+      "target": "other@example.test"
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import net from "node:net";
+import { pathToFileURL } from "node:url";
 import {
   cleanupCapturedEmail,
   findMatchingMessages,
@@ -10,11 +11,6 @@ import { withCleanup } from "./cleanup.mjs";
 
 const smtpHost = process.env.TEST_SMTP_HOST || "127.0.0.1";
 const smtpPort = Number(process.env.TEST_SMTP_PORT || "1025");
-const apiBase = normalizeAPIBase(process.env.TEST_MAIL_API || "http://127.0.0.1:1080");
-const runID = `${Date.now()}-${process.pid}`;
-const recipient = `signup+${runID}@example.test`;
-const subject = `OwlMail integration ${runID}`;
-const token = `token-${runID}`;
 const ioTimeoutMs = 5_000;
 
 function lineReader(socket) {
@@ -52,7 +48,7 @@ function lineReader(socket) {
   });
 }
 
-async function sendMessage(onAccepted) {
+export async function sendMessage({ recipient, subject, token, runID }, onAccepted = () => {}) {
   const socket = net.createConnection({ host: smtpHost, port: smtpPort });
   const abortSMTP = () => {
     socket.destroy(new Error(`SMTP operation exceeded ${ioTimeoutMs} ms`));
@@ -87,6 +83,7 @@ async function sendMessage(onAccepted) {
       "From: Sender <sender@example.test>",
       `To: ${recipient}`,
       `Subject: ${subject}`,
+      ...(runID ? [`X-OwlMail-Run-ID: ${runID}`] : []),
       "Content-Type: text/plain; charset=utf-8",
       "",
       `Verification token: ${token}`,
@@ -102,35 +99,44 @@ async function sendMessage(onAccepted) {
   }
 }
 
-async function waitForMessage() {
-  const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
-    const match = (await findMatchingMessages(apiBase, recipient, subject))[0];
-    if (match) return match;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  throw new Error(`timed out waiting for ${recipient}`);
-}
+// Importing the SMTP helper from run-check.mjs must not start the polling example.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const apiBase = normalizeAPIBase(process.env.TEST_MAIL_API || "http://127.0.0.1:1080");
+  const runID = `${Date.now()}-${process.pid}`;
+  const recipient = `signup+${runID}@example.test`;
+  const subject = `OwlMail integration ${runID}`;
+  const token = `token-${runID}`;
 
-let accepted = false;
-let messageID = "";
-await withCleanup(
-  async () => {
-    await sendMessage(() => {
-      accepted = true;
-    });
-    const summary = await waitForMessage();
-    messageID = summary.id;
-    const messagePath = `/api/v1/emails/${encodeURIComponent(messageID)}`;
-    const { response: detailResponse, body: detail } = await requestJSON(apiBase, messagePath);
-    assert.equal(detailResponse.ok, true, `detail failed: ${detailResponse.status}`);
-    assert.equal(detail.subject, subject);
-    assert.match(detail.text, new RegExp(token));
-    console.log(`verified OwlMail message ${messageID}`);
-  },
-  async () => {
-    if (accepted) {
-      await cleanupCapturedEmail(apiBase, recipient, subject, messageID);
+  async function waitForMessage() {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const match = (await findMatchingMessages(apiBase, recipient, subject))[0];
+      if (match) return match;
+      await new Promise((resolve) => setTimeout(resolve, 200));
     }
-  },
-);
+    throw new Error(`timed out waiting for ${recipient}`);
+  }
+
+  let accepted = false;
+  let messageID = "";
+  await withCleanup(
+    async () => {
+      await sendMessage({ recipient, subject, token }, () => {
+        accepted = true;
+      });
+      const summary = await waitForMessage();
+      messageID = summary.id;
+      const messagePath = `/api/v1/emails/${encodeURIComponent(messageID)}`;
+      const { response: detailResponse, body: detail } = await requestJSON(apiBase, messagePath);
+      assert.equal(detailResponse.ok, true, `detail failed: ${detailResponse.status}`);
+      assert.equal(detail.subject, subject);
+      assert.match(detail.text, new RegExp(token));
+      console.log(`verified OwlMail message ${messageID}`);
+    },
+    async () => {
+      if (accepted) {
+        await cleanupCapturedEmail(apiBase, recipient, subject, messageID);
+      }
+    },
+  );
+}

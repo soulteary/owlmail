@@ -11,7 +11,7 @@ func (api *API) checkEmail(c fiber.Ctx) error {
 		return c.Status(404).JSON(ErrorResponse(ErrorCodeEmailNotFound, "Email not found"))
 	}
 	var request emailcheck.Request
-	if len(c.Body()) > 64<<10 {
+	if len(c.Body()) > emailcheck.MaxRequestBytes {
 		return c.Status(413).JSON(ErrorResponse(ErrorCodeInvalidRequest, "Inspection request cannot exceed 64 KiB"))
 	}
 	if err := c.Bind().Body(&request); err != nil {

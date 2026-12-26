@@ -33,20 +33,30 @@ The smallest valid configuration needs only a target name and an HTTP(S) URL:
 }
 ```
 
-Save it and pass it to OwlMail:
+Save the file as `webhooks.json`. Run a [local receiver](../../examples/webhooks/README.md)
+on port 18080. Use the [host binary](../../README.md#run-the-binary) with ports
+1025 and 1080 free and a dedicated mail directory.
 
 ```bash
-./owlmail -webhook-config ./webhooks.json -webhook-max-concurrency 8
+./owlmail -mail-directory ./mail -webhook-config ./webhooks.json -webhook-max-concurrency 8
 ```
 
-The environment variable form is equivalent:
+Inside Docker, `127.0.0.1` points to the OwlMail container. Use the receiver's
+service name on a shared network and mount the configuration file read-only.
+See the [Compose walkthrough](../../examples/webhooks/soulteary-webhook/README.md).
+
+To configure the same host process through environment variables, use the
+following settings before starting OwlMail.
 
 ```bash
+export OWLMAIL_MAIL_DIR=./mail
 export OWLMAIL_WEBHOOK_CONFIG=./webhooks.json
 export OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8
 ```
 
-For durable, restart-safe handoff, add Redis 6.2 or newer:
+For recovery after queue handoff, use a persistent mail directory and Redis
+6.2 or newer with persistence enabled. The hostname `redis` below must
+resolve from the OwlMail process.
 
 ```bash
 export OWLMAIL_WEBHOOK_REDIS_URL=redis://redis:6379/0
@@ -58,7 +68,7 @@ If neither the flag nor environment variable is set, webhook forwarding is
 disabled. The configuration is validated once at startup; restart OwlMail after
 editing it.
 
-The recommended default permits eight emails to be delivered concurrently.
+The default permits eight concurrent HTTP requests across all targets.
 Set `-webhook-max-concurrency 0` (or the environment variable to `0`) for
 unlimited concurrency when all receivers are trusted, fast, and the incoming
 load is controlled.
@@ -239,10 +249,21 @@ fails that target delivery. Parsed addresses contain mailbox addresses without
 display names. `.Headers` may contain strings, arrays, or other parsed values,
 so pass it through `json` instead of assuming every value is a string.
 
-Always use `json` when placing email-controlled text into JSON:
+Use `json` to escape message text. This complete `webhooks.json` example sends
+the subject and the first 4,000 Unicode code points of the plain-text body
+to the local receiver.
 
 ```json
-"bodyTemplate": "{\"title\":{{ json .Subject }},\"message\":{{ json (truncate .Text 4000) }}}"
+{
+  "version": 1,
+  "targets": [
+    {
+      "name": "local-receiver",
+      "url": "http://127.0.0.1:18080/owlmail",
+      "bodyTemplate": "{\"title\":{{ json .Subject }},\"message\":{{ json (truncate .Text 4000) }}}"
+    }
+  ]
+}
 ```
 
 Without a template, OwlMail sends:
@@ -298,20 +319,29 @@ Retries send the same body and delivery ID but a fresh timestamp and nonce.
 
 ## Send to `soulteary/webhook`
 
-The runnable example starts both projects, validates HMAC, maps payload fields
-to environment variables, and executes a visible demo command:
+The [Compose example](../../examples/webhooks/soulteary-webhook/compose.yaml)
+pins `ghcr.io/soulteary/owlmail:0.16.0` and `soulteary/webhook:runner-7.3.4`.
+Free ports `1025` and `1080` by stopping the host process above or, for the
+quick start container, running `docker stop owlmail`. Check that `9000` is also
+available. The container engine needs read access to the example directory
+for the bind mounts. From the repository root, use Bash, OpenSSL and Docker Compose.
 
 ```bash
-cd examples/webhooks/soulteary-webhook
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
-docker compose up --build
+cd examples/webhooks/soulteary-webhook &&
+export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)" &&
+test -n "$OWLMAIL_WEBHOOK_SECRET" &&
+docker compose up
 ```
 
-Follow the [complete integration walkthrough](../../examples/webhooks/soulteary-webhook/README.md)
-to send a test message and inspect the result.
+Leave Compose running. In a second terminal, follow the
+[integration walkthrough](../../examples/webhooks/soulteary-webhook/README.md)
+to check `/readyz`, send a test message and inspect the result. The example
+checks the body-only `X-OwlMail-Signature` before passing JSON fields to
+`print-email.sh`. This compatibility check does not prevent replay.
 
-For a manual deployment, use the hook URL exposed by
-[`soulteary/webhook`](https://github.com/soulteary/webhook):
+For a manual deployment, replace the URL below with the endpoint exposed by
+[`soulteary/webhook`](https://github.com/soulteary/webhook). The hostname
+`webhook` here assumes a shared container network.
 
 ```json
 {

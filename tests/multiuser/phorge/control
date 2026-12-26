@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /srv/phorge
+case "$1" in
+  storage)
+    cat /proc/sys/kernel/random/uuid > /tmp/file-token
+    export GORGE_SERVICE_TOKEN="$(cat /tmp/file-token)"
+    export GORGE_LISTEN_ADDR=127.0.0.1:8100
+    export GORGE_FILE_LOCAL_DISK_PATH=/tmp/files
+    exec /lab/gorge-file-storage
+    ;;
+  init)
+    php /lab/configure.php
+    php bin/storage upgrade --force >/tmp/schema.log 2>&1
+    php /lab/events.php users
+    echo '{"initialized":true}'
+    ;;
+  notify)
+    case "$2" in
+      pre-explicit|pre-verified|post-explicit|post-verified) ;;
+      *) exit 2 ;;
+    esac
+    # An interrupted run can have submitted mail. Never retry in the same lab.
+    mkdir /tmp/worker-lock
+    mkdir "/tmp/run-$2"
+    php /lab/events.php events "$2"
+    php bin/worker execute --active --class PhabricatorApplicationTransactionPublishWorker >/tmp/publish.log 2>&1
+    php /lab/events.php queued
+    php bin/worker execute --active --class PhabricatorMetaMTAWorker >/tmp/send.log 2>&1
+    php /lab/events.php sent
+    rmdir /tmp/worker-lock
+    ;;
+  *) exit 2 ;;
+esac

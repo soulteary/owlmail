@@ -33,7 +33,8 @@ func ValidateWebMode(cfg *Config) error {
 	if cfg.DisableWeb && (cfg.MCPEnabled || cfg.MetricsEnabled || cfg.MailDevRESTCompat || cfg.MailCatcherRESTCompat) {
 		return fmt.Errorf("disable-web cannot be combined with HTTP MCP, metrics or REST compatibility endpoints")
 	}
-	return nil
+	_, err := cfg.HTTPMCPExtraTools()
+	return err
 }
 
 // ValidateConfig validates all configuration values and returns an error if any are invalid.

@@ -1,6 +1,10 @@
 # Delivery waits and test runs
 
-These routes and cursor-aware MCP selectors are included in OwlMail **0.15.3**. They are absent from the original `v0.10.1` binary or image.
+[English](./Delivery-Waits-and-Test-Runs.md) · [简体中文](../zh-CN/Delivery-Waits-and-Test-Runs.md)
+
+These examples target [OwlMail 0.16.0](./Release-0.16.0.md). The
+[0.11.1 release notes](./Release-0.11.1.md) document the introduction of
+delivery cursors, test-run filters and scoped cleanup.
 
 A delivery cursor closes the race between triggering application mail and
 registering a waiter. Obtain it **before** triggering the application:
@@ -53,7 +57,9 @@ at most 1000 IDs and preserves pending relay sources; repeat if `more_possible`
 is true. Concurrently arriving messages are not part of that snapshot. Never
 use global mailbox deletion to clean up a shared test run.
 
-MCP `list_emails` and `search_emails` return a `cursor` and accept `run_id` and
+The [read-only MCP workflow](./AI-Agent-Testing.md) uses a cursor from
+the same OwlMail process for listing and waiting. A separate stdio observer
+has its own cursors. MCP `list_emails` and `search_emails` return a `cursor` and accept `run_id` and
 `recipient`. Capture that cursor before triggering the application, then pass
 `after`, `run_id`, and `recipient` to `wait_for_email`. With `after`, use exact
 `recipient` rather than the legacy substring `to`. Omitting `after` preserves

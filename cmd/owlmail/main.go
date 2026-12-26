@@ -519,6 +519,10 @@ func startAPIServer(server *mailserver.MailServer, cfg *config.Config) (*api.API
 		return nil, fmt.Errorf("config is nil")
 	}
 
+	extraTools, err := mcpserver.ResolveExtraTools(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if err := server.InitializeRelayService(); err != nil {
 		return nil, fmt.Errorf("initialize durable relay: %w", err)
 	}
@@ -545,7 +549,6 @@ func startAPIServer(server *mailserver.MailServer, cfg *config.Config) (*api.API
 		return nil, nil
 	}
 	var apiServer *api.API
-	var err error
 	if cfg.Mode == "multiuser" {
 		proxy, err := identity.NewProxy(cfg.IdentityNamespace, strings.Split(cfg.IdentityTrustedProxies, ","), cfg.IdentitySubjectHeader, cfg.IdentityEmailHeader, cfg.IdentityVerifiedHeader)
 		if err != nil {
@@ -600,6 +603,7 @@ func startAPIServer(server *mailserver.MailServer, cfg *config.Config) (*api.API
 			return nil, err
 		}
 		mcpService, err := mcpserver.New(server, mcpserver.Options{
+			ExtraTools:     extraTools,
 			SessionTimeout: sessionTimeout, ShutdownTimeout: shutdownTimeout, WebBaseURL: webBaseURL,
 		})
 		if err != nil {
@@ -635,11 +639,11 @@ func startAPIServer(server *mailserver.MailServer, cfg *config.Config) (*api.API
 		protocol = "https"
 	}
 	if cfg.MCPEnabled {
-		common.Log("Read-only MCP enabled at %s://%s:%d%s/mcp (modern stateless; legacy idle timeout: %s)", protocol, cfg.WebHost, cfg.WebPort, cfg.BasePathname, cfg.MCPSessionTimeout)
+		common.Log("%s enabled at %s://%s:%d%s/mcp (modern stateless; legacy idle timeout: %s)", extraTools.Description(), protocol, cfg.WebHost, cfg.WebPort, cfg.BasePathname, cfg.MCPSessionTimeout)
 		// A rejected browser origin answers 403 with no list attached, so record
 		// the configured extras once instead of leaving operators to guess.
 		if len(mcpBrowserOrigins) > 0 {
-			common.Log("Read-only MCP also accepts browser origins: %s (OwlMail's own origins are always accepted)", strings.Join(mcpBrowserOrigins, ", "))
+			common.Log("%s also accepts browser origins: %s (OwlMail's own origins are always accepted)", extraTools.Description(), strings.Join(mcpBrowserOrigins, ", "))
 		}
 	}
 	if cfg.MailDevRESTCompat {
@@ -833,6 +837,11 @@ func initializeApplication(cfg *config.Config) error {
 		return err
 	}
 	if err := config.ValidateWebMode(cfg); err != nil {
+		return err
+	}
+	// Validate before Web authentication can fill missing credentials and
+	// before creating the mailbox or starting any listeners.
+	if _, err := mcpserver.ResolveExtraTools(cfg); err != nil {
 		return err
 	}
 	if cfg.LogFormat == "" {
@@ -1180,7 +1189,12 @@ func runMCPStdio(ctx context.Context, args []string, stderr io.Writer) (resultEr
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	// An inherited HTTP allowlist must never affect the directory observer.
+	if *refs.MCPExtraTools != "" {
+		return fmt.Errorf("mcp-extra-tools is available only for HTTP, not mcp-stdio")
+	}
 	cfg := config.ResolveConfig(fs, refs)
+	cfg.MCPExtraTools = ""
 	if err := validateMCPStdioConfig(cfg); err != nil {
 		return err
 	}

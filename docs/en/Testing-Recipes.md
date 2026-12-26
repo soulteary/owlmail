@@ -24,11 +24,17 @@ addresses to a test inbox.
 
 ## Attachment delivery
 
-Fetch `GET /api/v1/emails/:id` and assert the length of its `attachments` array
-(treat a null array as empty). Then request the known attachment path from
-the message metadata and validate content type,
-size, and checksum. The MCP `list_attachments` tool intentionally provides
-metadata only; use the HTTP API when byte-level assertions are necessary.
+1. Count the `attachments` returned by `GET /api/v1/emails/:id`. Treat `null` as an empty array.
+2. To check the bytes, URL-encode each `generatedFileName` as one path segment and use it
+   for `:filename` in `GET /api/v1/emails/:id/attachments/:filename`. Check the response
+   type, byte count and SHA-256 of the downloaded content.
+3. For a server-side check, send an `attachments` array to `POST /api/v1/emails/:id/check`.
+   Each entry takes the original `filename` (the detail response’s `fileName`) and the expected
+   `sha256`. Inspect `passed`. Each name must match exactly one attachment. For duplicate
+   names, download each file as in step 2.
+
+MCP `list_attachments` returns metadata and digests. Authenticated HTTP instances can also enable
+`get_attachment` to read the bytes.
 
 ## Exact MIME source
 
@@ -71,10 +77,13 @@ handoff succeeded; it does not mean every remote target already returned 2xx.
 
 ## Relay testing
 
-Only native `POST /api/v1/emails/:id/actions/relay` routes create persistent
-asynchronous jobs with status URLs and bounded retry. Historical and
-compatibility relay routes keep their existing response behavior. Recovery is
-at least once, so the downstream test receiver must tolerate duplicates.
+Native, legacy and MailDev-compatible routes all submit durable relay jobs.
+The native `POST /api/v1/emails/:id/actions/relay` returns HTTP 202 with the job URL
+in `data.statusUrl` and the `Location` header.
+Legacy routes keep their response format and provide the job URL in `Location`.
+The MailDev facade waits for completion and includes `Location` and `X-OwlMail-Relay-Job-ID`.
+A wait timeout can return HTTP 500 even if the job later succeeds. Check the job
+before retrying. Recovery is at least once, so the receiver must tolerate duplicates.
 
 See [Integration testing](./Integration-Testing.md) for the base lifecycle and
 the [API reference](./API-Reference.md) for exact response shapes.

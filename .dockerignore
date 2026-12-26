@@ -62,3 +62,9 @@ tests/browser/playwright-report
 tests/browser/test-results
 tests/browser/multiuser-background-results
 tests/browser/multiuser-background-report
+
+# Private local multiuser configuration
+examples/multiuser/config/
+
+# Local mailbox created by the README examples
+mail/

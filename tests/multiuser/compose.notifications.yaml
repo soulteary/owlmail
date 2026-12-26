@@ -1,0 +1,55 @@
+# Use with the U1 files and the pinned Phorge overlay. No public listeners.
+services:
+  stage:
+    volumes:
+      - ingress:/ingress
+      - mailer:/mailer
+      - uncertain:/uncertain
+  hello:
+    networks:
+      edge: {}
+      notification:
+        aliases: [owlmail]
+    command: ["-test.run=^TestU2Notifications$$", "-test.timeout=12m"]
+    volumes:
+      - ingress:/ingress:ro
+  gorge:
+    image: ${STARGATE_IMAGE:?}
+    entrypoint: ["/probe/gorge-mailer"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    networks: [notification]
+    volumes:
+      - probe:/probe:ro
+      - mailer:/mailer:ro
+    environment:
+      GORGE_MAILER_CONFIG_FILE: /mailer/gorge.json
+      SSL_CERT_FILE: /mailer/ca.pem
+      SSL_CERT_DIR: /mailer/empty
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7080/readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  controls:
+    profiles: [stage]
+    image: python:3.13.9-alpine3.22@sha256:e5fa639e49b85986c4481e28faa2564b45aa8021413f31026c3856e5911618b1
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    networks:
+      notification:
+        aliases: [uncertain]
+    volumes:
+      - uncertain:/ingress:ro
+    entrypoint: ["python3", "-I", "-B", "-c"]
+networks:
+  notification:
+    internal: true
+volumes:
+  ingress:
+  mailer:
+  uncertain:

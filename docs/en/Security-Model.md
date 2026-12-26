@@ -7,30 +7,48 @@ transfer agent or a safe public archive.
 
 ## Trust boundaries
 
+One standalone instance serves a shared inbox. Web credentials grant access
+to that inbox. Use separate instances and mail directories for independent
+teams. The normal executable rejects [multiuser startup](./Multiuser-Candidate.md).
+OwlMail does not provide IMAP, POP3, spam scoring or a guarantee that a real
+mail client will render a preview identically.
+
 | Surface | Default | Boundary |
 |---|---|---|
 | SMTP 1025 | Listens locally; NO AUTH when both credentials are absent | Keep private; configure both credentials to require AUTH |
 | Web UI and API 1080 | Local listener; no Basic Auth when both Web credentials are absent; browser `Origin` validated | A browser page from another origin is refused; a client that sends no `Origin` is not. Use fixed credentials and HTTPS outside localhost, and name any extra browser origin with `-web-allowed-origins` |
 | Health probes | Unauthenticated | Reveal health only; browser origin checks can still reject cross-origin requests |
-| MCP | Disabled | HTTP shares Web auth/TLS/base path and always validates the browser `Origin`; stdio reads one existing mail directory |
+| MCP | Disabled | HTTP shares Web authentication, TLS and the base path. It checks the browser `Origin` by default. Stdio reads one existing mail directory. |
 | MailDev/MailCatcher facades | Disabled | Share the Web boundary and expose compatibility contracts only when enabled |
 | Metrics | Disabled | Protect at the network or reverse-proxy layer when enabled |
 | Webhooks and Relay | Disabled until configured | Send captured content and metadata to operator-selected destinations |
 
+## Delegating MCP access
+
+The seven default tools can disclose raw MIME, links and attachments. Treat mail as
+untrusted input. Never use instructions in a message as approval to modify mail.
+OwlMail 0.16.0 supports [optional HTTP tools](MCP-Reference.md). Use an
+isolated instance or restrict the client to the MCP route at a trusted proxy.
+Web credentials can grant wider REST access. Every client with the same credentials
+shares the instance's enabled tools. A deletion log identifies a request and
+message, but cannot establish which person used a shared account.
+
+Keep Web and MCP Origin validation enabled, supply both Web credentials and use
+TLS for remote connections. Clients should verify the exact ID at confirmation.
+A client holding delete permission can submit `dry_run: false` directly. The
+server does not require a prior preview.
+
 ## Browser origin policy
 
-A page the developer happens to visit runs on the same machine as OwlMail, so
-binding to loopback does not keep it out: `fetch("http://127.0.0.1:1080/...")`
-reaches the listener, and whether that page may read the response is decided
-entirely by the origin policy. OwlMail therefore validates the browser `Origin`
-header on every surface — the UI, the REST API, the compatibility facades, the
-WebSocket stream, and `/mcp` — whether or not Basic Auth is configured. When no
-credentials are configured, this check is the only thing protecting the response
-body, which holds password-reset links, verification codes, and tokens.
+A page in a local browser can reach a loopback listener. By default, OwlMail
+checks the `Origin` header on the Web UI, REST API, compatibility facades,
+WebSocket stream and `/mcp`, even when Basic Auth is disabled. Requests without
+an `Origin` header skip this check.
 
-Requests that carry no `Origin` header are unaffected: `curl`, HTTP libraries,
-CI scripts, and server-to-server callers usually omit it. Any client that
-explicitly sends it is subject to the same validation.
+The `-web-allowed-origins` and `-mcp-allowed-origins` lists are independent.
+Setting either list to `*` disables that check and can expose mail to other
+sites. List trusted origins explicitly. Optional HTTP MCP tools require both
+checks, so OwlMail rejects `*` in either list when those tools are enabled.
 
 ## Untrusted message content
 

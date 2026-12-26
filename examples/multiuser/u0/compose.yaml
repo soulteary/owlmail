@@ -1,0 +1,55 @@
+# Overlay for Stargate's pinned full-stack local example. No OwlMail gate override.
+services:
+  # Replace the demo page with a lab-only assertion. Never forward identity
+  # values to the browser, accept identity input from a form or store requests.
+  hello:
+    image: python:3.13.9-alpine3.22@sha256:e5fa639e49b85986c4481e28faa2564b45aa8021413f31026c3856e5911618b1
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      LAB: ${COMPOSE_PROJECT_NAME:?}
+    command:
+      - python3
+      - -I
+      - -B
+      - -c
+      - |
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import os
+        class Check(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                get = self.headers.get_all
+                ok = self.client_address[0] == "172.31.86.10" and get("X-Auth-Email-Verified") == ["true"]
+                label = next((u for u in ("a", "b")
+                              if get("X-Auth-User") == [os.environ["LAB"] + "-" + u]
+                              and get("X-Auth-Email") == [u + "@example.test"]), None)
+                self.send_response(200 if ok and label else 403)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(("Verified " + label.upper() if ok and label else "Unconfirmed").encode())
+        ThreadingHTTPServer(("0.0.0.0", 8080), Check).serve_forever()
+  traefik:
+    networks:
+      edge:
+        ipv4_address: 172.31.86.10
+  stargate:
+    environment:
+      TRUSTED_PROXIES: 172.31.86.10/32
+  warden:
+    environment:
+      REQUIRE_EXPLICIT_USER_ID: 'true'
+  herald:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_FROM: login@example.test
+      SMTP_USER: ''
+      SMTP_PASSWORD: ''
+networks:
+  delivery:
+    internal: true

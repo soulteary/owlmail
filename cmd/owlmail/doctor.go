@@ -20,6 +20,7 @@ import (
 	"github.com/soulteary/owlmail/internal/config"
 	"github.com/soulteary/owlmail/internal/mailbox"
 	"github.com/soulteary/owlmail/internal/mailserver"
+	"github.com/soulteary/owlmail/internal/mcpserver"
 	webhooknotify "github.com/soulteary/owlmail/internal/webhook"
 )
 
@@ -104,6 +105,9 @@ func inspectDoctorConfig(cfg *config.Config) doctorReport {
 		r.Checks = append(r.Checks, doctorCheck{Name: name, Status: "warning", Message: message})
 	}
 	err := config.ValidateConfig(cfg)
+	if err == nil {
+		_, err = mcpserver.ResolveExtraTools(cfg)
+	}
 	message := "Resolved configuration satisfies the normal startup value contract"
 	if err != nil {
 		message = "Resolved configuration is invalid"
@@ -226,7 +230,8 @@ func inspectDoctorConfig(cfg *config.Config) doctorReport {
 // Hostnames are not resolved because doctor is offline. Distinct literal addresses
 // can share a port; wildcard addresses conservatively overlap other binds.
 func doctorListenerOverlap(leftHost string, leftPort int, rightHost string, rightPort int) (bool, bool) {
-	if leftPort != rightPort {
+	// Port zero requests a separate OS-assigned port on each bind.
+	if leftPort == 0 || leftPort != rightPort {
 		return false, false
 	}
 	leftHost, rightHost = strings.Trim(leftHost, "[]"), strings.Trim(rightHost, "[]")

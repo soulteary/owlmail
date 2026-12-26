@@ -1,80 +1,41 @@
 # OwlMail
 
-> OwlMail 0.15.6 supports standalone operation by default. Normal binaries retain the multiuser startup gate; test fixtures are not linked into release binaries or normal container images. Artifact availability and verification follow the release workflow.
-
-
-Capture application email locally, inspect its content and attachments, and verify delivery in CI and coding-agent workflows.
+OwlMail captures SMTP messages locally so you can preview them in a browser and verify delivery in CI or with a coding agent.
 
 [![Go Test Coverage](.github/coverage.svg)](.github/go-test-report.md) [![Go Report Card](.github/goreportcard.svg)](.github/goreportcard-report.md) [![Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-Point your application's SMTP settings at OwlMail to capture signup, password-reset, and notification emails. Inspect them in the browser, or let tests and coding agents read the same committed messages through REST, WebSocket, or read-only MCP.
-
-OwlMail runs as a single Go executable with an embedded Web UI. Docker images support Linux amd64 and arm64. The executable needs no Go, Node.js, or Bun runtime.
-
-![OwlMail](.github/assets/owlmail-banner.jpg)
-
-## 📸 Preview
-
-![OwlMail Preview](.github/assets/preview.png)
-
-## 🎥 Demo Video
-
-![Demo Video](.github/assets/realtime.gif)
-
-## Why OwlMail
-
-- **Inspect mail and check expectations.** View HTML, text, headers, source, and attachments. Verify subject, body, and link hosts in the browser; use the API for attachment count, filename, type, size, and SHA-256 assertions.
-- **Bring asynchronous email into your tests.** Capture a delivery cursor, trigger your application, wait for a specific test run's messages, and clean up only that run.
-- **Give agents a read-only inbox.** MCP provides search, retrieval, and bounded delivery waits. OwlMail itself requires no LLM.
-- **Understand downstream delivery.** Use Webhooks or manual and automatic SMTP Relay. The UI shows delivery outcomes, attempts, and failure categories.
-- **Add operations features when you need them.** Local EML persistence, recovery, and quarantine; optional SQLite indexing, S3 attachment storage, Redis Streams, and Prometheus metrics.
-
-## Choose a version
-
-The Docker quick start below uses **0.15.6** for SMTP capture, browser verification, cursor-based tests, read-only MCP, and delivery diagnostics.
-
-All workflows below are available in **0.15.6**. Pin a release or image digest for repeatable CI; `main` is a moving development tag; `latest` follows the newest stable release. See [0.15.6 release notes](docs/en/Release-0.15.6.md) and [the previous 0.15.5 release](docs/en/Release-0.15.5.md).
-
-Version 0.15.1 blocks remote resources in directly opened email HTML views, requires Go 1.27.4 and updates Fiber to v3.7.0. Production multiuser mode remains closed; standalone retains the existing Relay, Reply-To, MIME/CID and dynamic-port behavior. See [dynamic-port discovery](docs/en/Operations.md#os-selected-ports-for-parallel-tests).
+[Quick start](#quick-start-receive-your-first-email) · [Endpoints](#local-endpoints) · [Versions](#choose-a-version) · [Browser](#inspect-and-verify-in-the-browser) · [CI tests](#wait-check-and-clean-up-in-ci) · [AI & MCP](#ai-agents-and-mcp) · [MailDev migration](#migrate-from-maildev-or-mailcatcher) · [Installation](#installation-and-everyday-configuration) · [Docs](#documentation-and-feedback)
 
 ## Quick start: receive your first email
 
+Use Docker, Bash and curl 7.71+ with SMTP support. This example publishes both ports on loopback only and requires no login.
+
 ### 1. Start OwlMail
+
+Check that host ports `1025` and `1080` are free. Use a fresh container name and volume for your first run.
 
 ```bash
 docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.15.6
-
-curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 \
-  --max-time 2 --output /dev/null http://127.0.0.1:1080/readyz
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
-Open [http://localhost:1080](http://localhost:1080). Messages are stored in the `owlmail-data` volume; keep mounting it when you recreate the container.
-
-The ports are published only on your machine. SMTP uses NO AUTH by default. For team access, use a private network and configure Web authentication and HTTPS.
-
-### 2. Configure your application's SMTP
-
-For an application running on your machine:
-
-```text
-SMTP host: 127.0.0.1
-SMTP port: 1025
-TLS: off
-Authentication: none
-```
-
-For an application on the same Compose network, use the OwlMail service name, such as `owlmail`, and port **1025**. Inside a container, `localhost` refers to that container itself.
-
-You can also send a first message with curl:
+After the container starts, check that `/readyz` returns `HTTP 200` before sending mail.
 
 ```bash
-curl --url smtp://127.0.0.1:1025 \
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
+```
+
+### 2. Send a test message
+
+```bash
+curl --url smtp://127.0.0.1:1025 --noproxy '*' --crlf --max-time 10 \
   --mail-from sender@example.test \
   --mail-rcpt developer@example.test \
   --upload-file - <<'MAIL'
@@ -87,15 +48,50 @@ Your test code is 123456.
 MAIL
 ```
 
-### 3. Inspect the captured message
+### 3. Open the inbox
 
-Open the message in the browser, inspect its body and attachments, or query REST:
+Open [http://127.0.0.1:1080](http://127.0.0.1:1080) and select **Hello OwlMail**. The message to `developer@example.test` should say `Your test code is 123456.`
 
-```bash
-curl --fail http://127.0.0.1:1080/api/v1/emails
-```
+### Local endpoints
 
-Dark mode and preview width controls are available in the inbox. Lists return paginated results. Reading a native `/api/v1` message does not mark it as read. See the [API reference](docs/en/API-Reference.md) and the running server's [OpenAPI JSON](http://localhost:1080/api/v1/openapi.json) / [YAML](http://localhost:1080/api/v1/openapi.yaml). The [checked-in YAML contract](openapi/openapi.yaml) is available without running a server.
+| Service | Address | Quick start settings |
+|---|---|---|
+| SMTP | `127.0.0.1:1025` | TLS off, no authentication (NO AUTH) |
+| Web UI | [http://127.0.0.1:1080](http://127.0.0.1:1080) | No login required |
+| REST | [GET /api/v1/emails](http://127.0.0.1:1080/api/v1/emails) | [Paginated message list](docs/en/API-Reference.md) |
+| OpenAPI | [JSON](http://127.0.0.1:1080/api/v1/openapi.json) · [YAML](http://127.0.0.1:1080/api/v1/openapi.yaml) | [Offline YAML](openapi/openapi.yaml) |
+| MCP | `http://127.0.0.1:1080/mcp` | [Disabled by default](#ai-agents-and-mcp) |
+| Readiness | [GET /readyz](http://127.0.0.1:1080/readyz) | HTTP 200 when ready |
+
+**For an app running on your host**, set its SMTP host to `127.0.0.1` and port to `1025`. Turn off TLS and authentication for this local test.
+
+**On a shared Compose network**, use the OwlMail service name (for example, `owlmail`) as the SMTP host and keep port `1025`. Inside a container, `localhost` points to that container.
+
+**Before running a host binary**, use `docker stop owlmail` to free the ports. Once the ports are free again, run `docker start owlmail` and check `/readyz`. Reuse the `owlmail-data` volume to keep your messages when recreating the container.
+
+![OwlMail inbox and message preview](.github/assets/preview.png)
+
+[Watch a message arrive in real time (GIF)](.github/assets/realtime.gif)
+
+## Choose a version
+
+Self-host OwlMail with Docker on Linux amd64 or arm64, or use a [single Go executable](#run-the-binary) with the Web UI built in.
+
+| Build or mode | What you can use |
+|---|---|
+| [0.16.0](docs/en/Release-0.16.0.md) | The quick start uses `standalone`. Capture SMTP mail, inspect it in the browser and test delivery via REST or WebSocket. MCP is off by default and offers seven read-only tools when enabled. |
+| 0.16.0 · Optional HTTP tools | Only authenticated standalone HTTP supports enabling `get_attachment`, `check_email`, `mark_email_read` and `delete_email` individually with `-mcp-extra-tools`. Directory stdio always has seven read-only tools. |
+| Multiuser | Normal binaries and container images refuse to start with `-mode multiuser`. The [isolated candidate](docs/en/Multiuser-Candidate.md) is for testing only. |
+
+Pin a release or image digest for repeatable CI. `main` tracks development and `latest` tracks the newest stable release. The minor tag `0.16` can move when a 0.16.x release is the newest stable release overall. See [Releases](https://github.com/soulteary/owlmail/releases) for published artifacts.
+
+## Why OwlMail
+
+- **Inspect messages.** View HTML, text, headers, source and attachments. Check subjects, body text and link hosts in the browser or verify attachment hashes via the API.
+- **Test asynchronous delivery.** Capture a cursor before triggering your app, wait for that run's messages and clean up only that run.
+- **Connect a coding agent.** Search, read and wait for messages over MCP. OwlMail itself needs no LLM.
+- **Track forwarding.** Inspect Webhook and SMTP Relay attempts, outcomes and failure categories.
+- **Keep mail locally.** EML storage supports recovery and quarantine. Optional features include SQLite indexing, S3 attachment storage, Redis Streams and Prometheus metrics.
 
 ## Inspect and verify in the browser
 
@@ -105,247 +101,150 @@ Dark mode and preview width controls are available in the inbox. Lists return pa
 - Open the command palette with `Ctrl/Cmd + K` or `?`; navigate with `j/k` or `↑/↓`, search with `/`, and refresh with `r`.
 - Set subject, body, and link-host expectations in **Verify**. Manually refresh **Deliveries** to inspect Relay / Webhook outcomes and confirm retries.
 
-Subject and body assertions are case-sensitive substring checks. Link checks inspect URLs in the stored message without fetching them. Six-digit extraction returns candidates, not proof of a valid verification code. New Verify / Deliveries controls may use English locale fallback.
+Subject and plain-text (`text`) assertions are case-sensitive substring checks. Link checks inspect URLs in the stored message without fetching them. Six-digit extraction returns candidates, not proof of a valid verification code. New Verify / Deliveries controls may use English locale fallback.
 
 HTML previews use an isolated iframe. Remote images, fonts, and styles are blocked by default and can be loaded explicitly for the selected message.
 
-## Wait, check, and clean up in CI
-
-This example uses only the Python 3 standard library. Save it as `email-check.py` and run `python3 email-check.py` after starting the standalone instance above:
-
-```python
-import json
-import smtplib
-import uuid
-from email.message import EmailMessage
-from urllib.request import ProxyHandler, Request, build_opener
-
-API = "http://127.0.0.1:1080"
-HTTP = build_opener(ProxyHandler({}))
-RUN_ID = "readme-" + uuid.uuid4().hex
-RECIPIENT = "signup+" + RUN_ID + "@example.test"
-
-
-def api(method, path, body=None):
-    data = None if body is None else json.dumps(body).encode()
-    request = Request(
-        API + path,
-        data=data,
-        method=method,
-        headers={"Content-Type": "application/json"},
-    )
-    with HTTP.open(request, timeout=35) as response:
-        return json.load(response)
-
-
-cursor = api("GET", "/api/v1/emails/cursor")["cursor"]
-
-message = EmailMessage()
-message["From"] = "sender@example.test"
-message["To"] = RECIPIENT
-message["Subject"] = "Verify your account"
-message["X-OwlMail-Run-ID"] = RUN_ID
-message.set_content("Your test code is 123456.")
-with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
-    smtp.send_message(message)
-
-result = api("POST", "/api/v1/emails/wait", {
-    "after": cursor,
-    "run_id": RUN_ID,
-    "recipient": RECIPIENT,
-    "count": 1,
-    "timeout_seconds": 10,
-})
-if result["timed_out"] or not result["emails"]:
-    raise RuntimeError("Expected email did not arrive")
-
-email_id = result["emails"][0]["id"]
-report = api("POST", "/api/v1/emails/" + email_id + "/check", {
-    "subject_contains": ["Verify your account"],
-    "text_contains": ["123456"],
-    "attachment_count": 0,
-})
-if not report["passed"]:
-    raise RuntimeError(json.dumps(report["checks"]))
-
-cleanup = api("DELETE", "/api/v1/test-runs/" + RUN_ID + "/emails")
-if cleanup["failed"] or cleanup["more_possible"]:
-    raise RuntimeError("Test-run cleanup is incomplete")
-print("PASS: received, checked, and cleaned up", RUN_ID)
-```
-
-For a real application test, replace `smtp.send_message` with the signup, password-reset, or other business action, and add `X-OwlMail-Run-ID` to its outgoing mail. Keep the cursor → trigger → wait order to include mail that arrives before the wait starts.
-
-The example cleans up after a passing assertion and leaves failed-test mail available for diagnosis. `run_id` groups tests; it is not tenant isolation or authorization. Cursors are scoped to the running process. A timeout returns `timed_out: true`, which your test must check independently of HTTP status. Wait `count` is an at-least threshold.
-
-See [delivery waits and test runs](docs/en/Delivery-Waits-and-Test-Runs.md), [JavaScript / Go / Python examples](examples/testing), and the [CI quick start](docs/en/CI-Quickstart.md).
-
-## Let a coding agent inspect mail
-
-MCP is disabled by default. This is a standalone binary deployment. First prepare `./owlmail` using [the binary instructions](#run-the-binary) and make sure host ports 1025 / 1080 are free. Set a nonempty `OWLMAIL_WEB_PASSWORD` before starting the HTTP endpoint:
+You can also list messages via REST.
 
 ```bash
-./owlmail -mcp-enabled \
-  -web-user agent \
-  -web-password "$OWLMAIL_WEB_PASSWORD"
+curl --fail --noproxy '*' --max-time 10 http://127.0.0.1:1080/api/v1/emails
 ```
 
-Connect a Streamable HTTP client to `http://127.0.0.1:1080/mcp` with those Basic Auth credentials. For Docker, recreate the container with `-e OWLMAIL_MCP_ENABLED=true` and the corresponding Web credentials.
+Reading message details through `/api/v1` leaves the read status unchanged.
 
-A local client can instead use stdio to read an existing mail directory:
+## Wait, check, and clean up in CI
 
-```json
-{
-  "mcpServers": {
-    "owlmail": {
-      "command": "/absolute/path/to/owlmail",
-      "args": ["mcp-stdio", "-mail-directory", "/absolute/path/to/mail"]
-    }
-  }
-}
+Keep the isolated [quick start](#quick-start-receive-your-first-email) instance running on ports `1025` and `1080` with forwarding off.
+From the root of the checkout containing this README and `examples/testing`, run **one** command for [Node.js 18+](examples/testing/javascript/run-check.mjs), [Python 3.10+](examples/testing/python/run_check.py) or [Go 1.27.5+](examples/testing/go/).
+
+```bash
+node examples/testing/javascript/run-check.mjs
+python3 examples/testing/python/run_check.py
+OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^TestRunCheck$'
 ```
 
-The seven MCP tools list, search, retrieve details, read raw source, list attachment metadata, retrieve recent mail, and wait for delivery. HTTP reads the running mailbox directly; stdio reads committed EML files and periodically scans the directory.
+The examples send two signup emails directly. To test your application, trigger its signup flow in step 2 and keep the run headers.
 
-An agent can report whether signup mail arrived, extract a link from the message body, and return a browser URL as evidence. MCP exposes no deletion, Relay, or configuration tools. Raw MIME may contain attachment payloads, but there is no dedicated decoded-attachment download tool. Pass the cursor returned by list/search to `wait_for_email`; see the [MCP reference](docs/en/MCP-Reference.md) and [test-run contract](docs/en/Delivery-Waits-and-Test-Runs.md).
+1. Save the `cursor` from `GET /api/v1/emails/cursor` before triggering delivery.
+2. Send two messages to the same recipient with the same subject. Give runs A and B distinct `X-OwlMail-Run-ID` headers.
+3. Call `POST /api/v1/emails/wait` with the cursor as `after`, the `run_id` and the SMTP envelope `recipient`. Check `timed_out` and the returned messages.
+4. Use `POST /api/v1/emails/:id/check` to verify the subject, body and `attachment_count: 0`. Require `passed: true`. For messages with files, see [attachment checks](docs/en/Testing-Recipes.md#attachment-delivery).
+5. Clean up A with `DELETE /api/v1/test-runs/:runID/emails`, recheck B, then clean up B. Verify `deleted`, `failed` and `more_possible` each time.
+
+Look for `PASS`. A partial timeout or failed assertion can still return HTTP 200. The [examples](examples/testing/README.md) test both cases. Run IDs group messages without restricting access.
+
+[GitHub Actions](docs/en/CI-Quickstart.md) · [Integration testing](docs/en/Integration-Testing.md) · [Wait and cleanup rules](docs/en/Delivery-Waits-and-Test-Runs.md) · [MCP agent examples](examples/testing/mcp/README.md)
+
+## AI agents and MCP
+
+An agent can verify that a signup email arrived, check the host of a password-reset link without opening it and flag a six-digit code as a candidate. Ask it to report the result without logging links or codes.
+
+OwlMail **0.16.0** keeps HTTP MCP off by default. When enabled, it offers seven read-only tools. On authenticated standalone HTTP, you can enable four more tools individually.
+
+| Task | Default tools | Optional HTTP tools | Example |
+|---|---|---|---|
+| Find | `list_emails`, `search_emails`, `get_latest_email` | — | Find a message by recipient or review recent deliveries. |
+| Read | `get_email`, `get_email_source`, `list_attachments` | — | Verify an invoice’s filename, MIME type and SHA-256 from metadata. |
+| Wait | `wait_for_email` | — | Get a cursor from list or search before signup. Pass it as `after` with the exact `recipient` and an optional `run_id`. |
+| Verify | — | `check_email`, `get_attachment` | Check `passed` for content, link host and attachment assertions. Fetch bytes by `generated_file_name`. |
+| Act | — | `mark_email_read`, `delete_email` | Change only a message the user explicitly selected and authorized. |
+
+**Streamable HTTP.** Stop the quick-start container to free ports 1025 and 1080. Set a nonempty `OWLMAIL_WEB_PASSWORD` in your shell and start the [binary](#run-the-binary). Connect to `http://127.0.0.1:1080/mcp` using Basic Auth as `agent` with that password. These credentials may also grant REST access.
+
+```bash
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail
+```
+
+In a second terminal, repeat step 2 to send **Hello OwlMail** to `./mail`. The Docker volume is separate.
+
+**[Local stdio](docs/en/AI-Agent-Testing.md#stdio).** Have the client launch `./owlmail mcp-stdio -mail-directory /path/to/mail` against an existing EML directory. It scans committed files and always exposes only the seven read-only tools. Obtain and use the cursor in the same process.
+
+**[Optional HTTP tools](docs/en/MCP-Reference.md#optional-http-tools).** Enable each separately on authenticated standalone HTTP with Web and MCP Origin checks enabled. All clients on that instance share the selection. Both inspection tools preserve unread status. Raw MIME may contain attachments even when `get_attachment` is off.
+
+Treat email content as untrusted data. `delete_email` previews by default. The client should show the ID and send `dry_run: false` for that same ID only after the user confirms.
+
+[Agent setup](docs/en/AI-Agent-Testing.md) · [MCP reference](docs/en/MCP-Reference.md) · [Runnable agent tests](examples/testing/mcp/README.md)
+
+## Migrate from MailDev or MailCatcher
+
+**SMTP only.** Point your app at the [quick-start inbox](#local-endpoints) on `127.0.0.1:1025`. On a shared Compose network, use the service name, for example `owlmail:1025`. The local example uses no TLS or login. For encrypted SMTP, choose the matching STARTTLS or implicit TLS listener.
+
+**Existing MailDev REST clients.** Compatibility is off by default. Start OwlMail with `-maildev-rest-compat` or add `-e OWLMAIL_MAILDEV_REST_COMPAT=true` before the Docker image name when creating the container. For a parallel trial, use free host ports and a separate mailbox volume.
+
+Point the client at OwlMail’s Web address and keep its `/api/email` paths. Use your configured Web credentials for mailbox requests. On the quick-start ports, the following check returns `true` with compatibility enabled and HTTP 404 on the default instance.
+
+```bash
+curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
+```
+
+| MailDev 3.0.1 integration | Moving to native OwlMail 0.15.6 |
+|---|---|
+| `GET /api/email` | `GET /api/v1/emails` returns a paginated object. Use `offset` in place of `skip`. |
+| `GET /api/email/:id` marks read | `GET /api/v1/emails/:id` preserves read state. Mark read with `PATCH /api/v1/emails/:id/read`. |
+| Node.js API or Socket.IO | Run OwlMail separately. Use REST for requests and WebSocket at `/api/v1/ws` for live events. |
+| MCP | Remap tool names and arguments. The [seven release tools](docs/en/MCP-Reference.md) are read-only. |
+
+Of [16 MailDev REST compatibility cases](tests/compat/maildev/README.md), 6 matched and 10 differed. Review response fields and relay behavior in the [migration guide](docs/en/Comparison-and-Migration.md#maildev-migration).
+
+**MailCatcher.** Enable selected `/messages` routes with `-mailcatcher-rest-compat`. Adapt live events separately.
 
 ## Send mail events to automation or relay to a real inbox
 
-### Webhooks
+- **Webhooks** Export a configuration from `/webhooks`, then restart with `-webhook-config`. The page leaves the running service unchanged. See [filters, signatures and retries](docs/en/Webhook-Forwarding.md) or try the [Compose example](examples/webhooks/soulteary-webhook/README.md).
 
-The embedded `/webhooks` page generates, imports, and downloads configuration. It does not modify the running server. Save the file and start or restart OwlMail with `-webhook-config`.
-
-For a local receiver, have it listen on port `18080`, then save this as `webhooks.json`:
-
-```json
-{
-  "version": 1,
-  "targets": [
-    {
-      "name": "local-receiver",
-      "url": "http://127.0.0.1:18080/owlmail"
-    }
-  ]
-}
-```
-
-```bash
-./owlmail -mail-directory ./mail -webhook-config ./webhooks.json
-```
-
-This is a standalone host-binary example; install the binary and ensure its default listener ports are free first. Container `127.0.0.1` refers to the OwlMail container itself; use the receiver's service name on a shared network and mount the configuration file for container deployments.
-
-Webhooks support recipient/subject filters, custom bodies, HMAC signatures, and retries. For restart-safe queued delivery, use a persistent mail directory, persisted Redis Streams, and receiver deduplication by `X-OwlMail-Delivery-ID`. Without Redis, local outbox persistence covers handoff only; events accepted by the in-memory queue do not survive every restart boundary.
-
-See the [Webhook guide](docs/en/Webhook-Forwarding.md) and [runnable Compose example](examples/webhooks/soulteary-webhook).
-
-### SMTP Relay
-
-Configure an outgoing SMTP server to relay selected messages manually or forward automatically under filtering rules. Transport modes are `plain`, mandatory `starttls`, and `smtps`; certificate verification is enabled by default.
-
-The native Relay API accepts an asynchronous job. Follow its status to determine the outcome. A persistent mail directory retains jobs and recovers unfinished work. Recovery can duplicate a delivery, and a successful send does not prove final placement in the recipient's inbox.
-
-Configure recipients and TLS policy before enabling forwarding. See [Relay and operations settings](docs/en/Operations.md).
+- **SMTP Relay** Choose recipients and [outbound TLS settings](docs/en/Operations.md#outgoing-relay-tls-and-deadlines) before forwarding. Track each asynchronous job to completion. [Recovery](docs/en/Operations.md#upgrading-to-0160-durable-relay) can repeat a delivery.
 
 ## Installation and everyday configuration
 
 ### Run the binary
 
-Download a platform binary from [Releases](https://github.com/soulteary/owlmail/releases), rename it to `owlmail`, and run `chmod +x owlmail` on Unix platforms. In this README, `./owlmail` means that downloaded or locally built file.
+Choose one method and free ports 1025 and 1080 first. Download a [release binary](https://github.com/soulteary/owlmail/releases), rename it to `owlmail` and run `chmod +x owlmail` on Unix. Start with `./owlmail -mail-directory ./mail`. No Go, Node.js or Bun runtime is required.
 
-Alternatively, install this version with Go 1.27.4+:
+Both source options require Go 1.27.5+. To install 0.16.0, add Go’s binary directory to `PATH` and use `owlmail` in place of `./owlmail`. A `go install` build can display `dev`. Verify its module version with `go version -m "$(command -v owlmail)"`.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.15.6
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.16.0
 owlmail -mail-directory ./mail
 ```
 
-For `go install`, use `owlmail` instead of `./owlmail` in the examples and ensure the Go installation directory is on `PATH`.
-
-The host binary listens on `localhost` by default. Specify `-mail-directory` for a persistent mailbox.
-
-Build the current main branch:
+Already have this README and its source tree? Skip the clone. To try upstream `main` instead, start in a fresh directory.
 
 ```bash
-git clone --branch main --depth 1 https://github.com/soulteary/owlmail.git
-cd owlmail
+git clone --branch main --depth 1 https://github.com/soulteary/owlmail.git && cd owlmail
+```
+
+Build at the repository root. Check `./owlmail -h` for `-mcp-extra-tools` before using optional tools. The contents of `main` can change.
+
+```bash
 go build -o owlmail ./cmd/owlmail
 ./owlmail -mail-directory ./mail
 ```
 
 ### Use a configuration file
 
-Flat YAML and JSON use CLI option names as keys. Save this as `owlmail.yaml`:
-
-```yaml
-smtp: 1025
-web: 1080
-mail-directory: ./mail
-mail-retention-days: 7
-smtp-max-concurrency: 8
-log-format: json
-```
-
-```bash
-./owlmail -config ./owlmail.yaml
-```
-
-This stores mail locally and applies a seven-day retention policy. Add `mail-max-messages` or `mail-max-disk-mb` for capacity limits. Environment variables and CLI flags can override the file. See the [configuration reference](docs/en/Configuration-Reference.md) for every flag, default, and environment alias, and [operations](docs/en/Operations.md) for deployment profiles.
+Start with a [YAML or JSON example](docs/en/Operations.md#layered-configuration-files). See the [configuration reference](docs/en/Configuration-Reference.md) for defaults, flags and environment variables.
 
 ### Diagnose and probe the service
 
-```bash
-./owlmail doctor -config ./owlmail.yaml
-./owlmail healthcheck -config ./owlmail.yaml
-./owlmail healthcheck --ready -config ./owlmail.yaml
-```
-
-`doctor` checks configuration and recovery records offline; it does not connect to downstream services or prove runtime availability. `healthcheck` probes the running service, and `--ready` checks cached runtime readiness. The container probe uses the startup configuration snapshot, so you do not need to repeat port and HTTPS settings in its command.
-
-For SMTP-only operation, use `-disable-web`; it serves no Web UI, REST, or HTTP MCP. Standalone SMTP-only readiness requires an explicit absolute mail directory. See [operations](docs/en/Operations.md).
-
-## Migrate from MailDev or MailCatcher
-
-SMTP-only applications usually need a new host and port. Existing REST clients can opt into the default-off facades:
+With default settings, `doctor` checks configuration offline. In a second terminal, use `healthcheck` for liveness and `--ready` for readiness.
 
 ```bash
-./owlmail -maildev-rest-compat
-# or
-./owlmail -mailcatcher-rest-compat
+./owlmail doctor
+./owlmail healthcheck
+./owlmail healthcheck --ready
 ```
-
-Facades cover the documented HTTP workflows, not MailDev's Node embedding API, Socket.IO, or MCP tool contract. Use native `/api/v1` and standard WebSocket for new integrations.
-
-See the [MailDev / MailCatcher / Mailpit comparison and migration guide](docs/en/Comparison-and-Migration.md).
 
 ## Scope and deployment boundaries
 
-OwlMail is for development, CI, and trusted test networks. It stores full mail, which may contain verification codes, reset links, and test credentials. Host listeners default to loopback; team deployments need fixed credentials, HTTPS, and network access controls.
-
-- One writable OwlMail instance owns a mail directory. Shared multi-writer mailboxes and tenant authorization are not supported.
-- S3 stores decoded attachments only. EML, metadata, and delivery state still require local persistence.
-- Webhooks and recovered Relay jobs may repeat; downstream receivers need idempotent handling.
-- OwlMail does not provide a production MTA, IMAP / POP3, spam scoring, or certification of rendering in real mail clients.
-
-See the [security model](docs/en/Security-Model.md).
+Use one writer per mail directory on a trusted development or CI network. Protect full messages with credentials, HTTPS and network controls. See [storage, Docker and reverse proxies](docs/en/Operations.md) and the [security model](docs/en/Security-Model.md).
 
 ## Documentation and feedback
 
-- [0.15.6 release notes](docs/en/Release-0.15.6.md) · [Previous 0.15.5 release notes](docs/en/Release-0.15.5.md)
-- [Integration testing](docs/en/Integration-Testing.md) · [Sendmail-compatible CLI](docs/en/Sendmail.md)
-- [Configuration reference](docs/en/Configuration-Reference.md)
-- [API and OpenAPI](docs/en/API-Reference.md)
-- [Agent integration](docs/en/AI-Agent-Testing.md)
-- [Deployment, persistence, TLS, and metrics](docs/en/Operations.md)
-- [Architecture](docs/en/Architecture.md) · [Changelog](CHANGELOG.md)
-- [Contributing](.github/CONTRIBUTING.md) · [Issues](https://github.com/soulteary/owlmail/issues)
-
-Include your version or commit, startup method, redacted configuration, error output, and a minimal reproduction when reporting a problem. Use the [security reporting channel](.github/SECURITY.md) for vulnerabilities.
+- [Documentation](docs/en/README.md) · [API and OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/en/Sendmail.md) · [Architecture](docs/en/Architecture.md)
+- [0.16.0 release notes](docs/en/Release-0.16.0.md) · [Previous 0.15.6 release](docs/en/Release-0.15.6.md) · [Changelog](CHANGELOG.md)
+- [Contributing](.github/CONTRIBUTING.md) · [Report a reproducible issue](https://github.com/soulteary/owlmail/issues) · [Report a security issue privately](.github/SECURITY.md)
 
 ## License and acknowledgments
 
-[MIT](LICENSE). Inspired by [MailDev](https://github.com/maildev/maildev), and built on upstream Go SMTP / MIME, Fiber, and WebSocket projects.
-
-Previous release: [OwlMail 0.14.0](docs/en/Release-0.14.0.md).
-
-Previous release: [0.15.0](docs/en/Release-0.15.0.md).
+[MIT](LICENSE). Inspired by [MailDev](https://github.com/maildev/maildev). Thanks to the Go SMTP, MIME, Fiber and WebSocket projects.

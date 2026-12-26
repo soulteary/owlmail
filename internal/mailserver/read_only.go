@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// IsReadOnly identifies an observer of an existing mailbox directory.
+func (ms *MailServer) IsReadOnly() bool { return ms.readOnly }
+
 // ReadOnlyRefreshPartialError reports files that could not be inspected while
 // preserving every mailbox entry whose state could not be determined safely.
 // The top-level mailbox directory was still readable.

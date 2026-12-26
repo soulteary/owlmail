@@ -4,15 +4,15 @@
 带版本号的 `/api/v1` 路由。无版本路由继续服务已有 OwlMail 客户端和常见的
 MailDev 风格工作流，但不代表与 MailDev 协议的逐项、逐字节一致。
 
-**版本范围：**本页描述 OwlMail **0.15.6**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
+**版本范围：**本页描述 OwlMail **0.16.0**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
 [0.10.1 标签下的 API 参考](https://github.com/soulteary/owlmail/blob/v0.10.1/docs/zh-CN/API-Reference.md)。
 
-**0.15.6 新增能力：**邮件详情新增可选 `replyTo` 地址列表，保留原生
+从 [0.12.0](./Release-0.12.0.md) 起，邮件详情提供可选 `replyTo` 地址列表，保留原生
 `Name` / `Address` 地址格式；MailDev 兼容接口使用 `name` / `address`。仅单个有效
 `Reply-To` 邮件头产生该字段；缺省、格式错误或重复头不产生结构化值，原始 Headers
 仍保留。`In-Reply-To` 继续表示被回复邮件的 Message-ID。此字段不加入列表摘要或搜索。
 CID 附件引用支持 `src` 和 `href`，兼容部署子路径、编码引用与嵌套 MIME；未知或歧义
-引用保持原值，旧附件文件名不改写。这些行为自 0.15.1 起提供。
+引用保持原值，旧附件文件名不改写。
 
 ## 基础地址与鉴权
 
@@ -40,9 +40,8 @@ curl -u admin:secret http://localhost:1080/api/v1/emails
 
 ### 浏览器来源校验
 
-无论是否配置 Basic Auth，所有携带 `Origin` 的请求都会被校验。这不是凭据检查：
-没有凭据时，它是保护响应正文的唯一手段；绑定 loopback 也替代不了它，因为运行
-攻击页面的浏览器就在监听端口所在的这台机器上。
+默认情况下，OwlMail 会校验请求中携带的 `Origin`，即使未启用 Basic Auth 也会校验。
+本机浏览器能够访问回环监听端口，建议本地开发时也保持来源校验开启。
 
 以下 `Origin` 会被放行：与请求自身来源一致的来源、监听端口自身的来源（配置的
 Web 主机与 Web 端口上的回环名称，以及设置了 `-web-external-url` 时的该来源），
@@ -61,8 +60,9 @@ Web 主机与 Web 端口上的回环名称，以及设置了 `-web-external-url`
 退出开关下，响应返回不可携带凭据的 `Access-Control-Allow-Origin: *`，而不是回显
 调用方。
 
-`/mcp` 由它自己更严格的策略和 `-mcp-allowed-origins` 列表管辖，见
-[MCP 参考](./MCP-Reference.md)。
+`/mcp` 使用独立的 `-mcp-allowed-origins` 列表。启用任意
+[HTTP 扩展工具](./MCP-Reference.md#http-扩展工具配置)后，如果 Web 或 MCP 的来源列表
+包含 `*`，OwlMail 会拒绝启动。
 
 ## OpenAPI 3.1 合约
 
@@ -243,10 +243,10 @@ WebSocket upgrade header 或握手 key 格式错误时，会在建立 WebSocket 
 
 ```json
 {
-  "version": "0.15.6",
+  "version": "0.16.0",
   "commit": "<完整 Git 提交 SHA>",
   "build_date": "<UTC RFC 3339 时间>",
-  "branch": "v0.15.6",
+  "branch": "v0.16.0",
   "go_version": "go1.27.5",
   "platform": "linux/amd64",
   "compiler": "gc"

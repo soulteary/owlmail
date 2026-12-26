@@ -1,241 +1,229 @@
-# OwlMail × MailDev × MailCatcher × Mailpit：功能、API 与迁移指南
+# OwlMail × MailDev × MailCatcher × Mailpit 功能、API 与迁移指南
 
-当前稳定版为 0.15.6。下方源码比较仍以 0.10.0 为基线，固定的提交引用保持不变。基线之后的新功能见 [0.15.6 发布说明](Release-0.15.6.md)。
+如果每个 Node 测试进程都要自行启动和关闭邮箱，可以用 [MailDev 的 Node API](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/api.md#L115-L164)。
+多个并行任务共用收件箱时，[OwlMail 的游标和运行标识](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Delivery-Waits-and-Test-Runs.md)
+能让任务只等待和清理自己的邮件。Ruby 项目可用 [MailCatcher](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/README.md) 的 `catchmail`。
+需要 POP3、标签和 HTML 兼容性检查时，可考虑 [Mailpit](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/README.md)。
 
-> 面向开发邮件服务器选型的源码级比较。本文记录已验证行为，不承诺无缝兼容。
+## 源码基线
 
-**审查基线：2026-09-03。** Mailpit 一栏来自 2026-09-12 的独立源码审查，
-其提交单独固定在下方。
+日期表示源码复核时间。本次更新对照 [OwlMail 发布版](https://github.com/soulteary/owlmail/releases/tag/v0.15.6) 与 [MailDev 发布版](https://github.com/maildev/maildev/releases/tag/maildev%403.0.1)。
+另外两个项目沿用 9 月的独立审查结果。链接指向[基线清单](../comparison-baselines.json)中的固定提交。
 
-- OwlMail：0.10.0 发布基线对应提交
-  8d3445dd5a4c5c14f8d73b2841d38efcbb7e2c7f。从 0.9.0 标签到该基线的变化对用户可见，
-  并已反映在下表中：Web、API、WebSocket 与 MCP 界面的浏览器 `Origin` 校验，
-  收紧后的邮箱文件权限，以及可配置的 SMTPS 监听端口。
-- MailDev：候选版 maildev@3.0.0-rc.3；main 为
-  9d4141f42b0acedfa544a306f96a5373ded8c8a3。最新稳定 2.x 为 2.2.1，
-  与 3.x 主线架构存在明显差异。
-- MailCatcher：GitHub 最新 Release 为 v0.10.0；main 已声明 0.11.2，
-  审查提交为 43e488e2a5692532c131a87d5bd16a973ee8db56。
-- Mailpit：审查提交为 0bbbb233db56b185035ec3d1730228506dbb8f04，`go.mod` 声明
-  Go 1.26.0。tag `v1.31.1`（94445c801111689305625395d3543c07c50c7af8）是该提交的
-  祖先，该提交位于其后第三个提交且自身不带 tag，因此被审查的代码树即该版本加上
-  `56d501b`、`39351ee`、`0bbbb23` 三个提交。v1.31.1 是仓库中最新的 tag。
+- [OwlMail 0.15.6](https://github.com/soulteary/owlmail/tree/2701dd8c19bf2771d33e14cdb8fc15f62b465beb) · 2026-12-26
+- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-26
+- [MailCatcher main 0.11.0](https://github.com/sj26/mailcatcher/tree/43e488e2a5692532c131a87d5bd16a973ee8db56) · 2026-09-03
+- [Mailpit v1.31.1 + 3](https://github.com/axllent/mailpit/tree/0bbbb233db56b185035ec3d1730228506dbb8f04) · 2026-09-12
 
-四个项目都会继续变化。开发和 CI 应固定版本，迁移前应按实际构建重新验证。
+**发布后的修复。** MailDev 在 `main` 的 [1be8e7f](https://github.com/maildev/maildev/commit/1be8e7f7c5c49c6324e3505aeedf66636a7aa500) 中修复了 CLI 读取
+`MAILDEV_INCOMING_CERT` 和 `MAILDEV_INCOMING_KEY` 的问题。
+[3.0.1 的环境变量映射](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/cli/src/config/env.ts) 缺少这两项。使用该版本时请显式传入 `--incoming-cert` 和 `--incoming-key`。
 
-下文关于 Mailpit 的每一条结论都来自该检出：`config/config.go` 与 `cmd/root.go`
-对应参数与默认值，`server/` 对应路由与处理器，`internal/` 对应存储与 SMTP，
-`CHANGELOG.md` 与 `README.md` 对应发布历史。源码无法确认的项目直接写明未验证，
-而不是猜测。
-
-## 执行摘要
-
-四者都能接收开发环境 SMTP 邮件并提供检查界面，但优化方向不同：
-
-- **OwlMail** 侧重 Go 单二进制、AI 辅助集成测试、可恢复的持久化、本地或 S3
-  附件、通用持久 Webhook、版本化及兼容 API，以及默认关闭、通过 Streamable
-  HTTP 或 stdio 使用的只读 MCP。
-- **MailDev 3** 侧重 React 邮件检查体验、Node 嵌入、真正的 Socket.IO、
-  更完整的 MCP 工作流和 TypeScript 应用配置。
-- **MailCatcher** 侧重简单 Ruby 工作流、轻量收件箱及 catchmail sendmail
-  替代命令。
-- **Mailpit** 侧重单个 Go 二进制内的功能广度：SMTP 捕获、Vue Web UI、
-  有文档的 `/api/v1` REST 接口、可选 POP3 取信、标签与搜索、SMTP release 与
-  转发，以及内置的 HTML 兼容性、链接和 SpamAssassin 检查。
-
-OwlMail 不是其中任何一个的通用无缝替代。0.10.0 的可选 MailDev REST facade 能覆盖
-当前 MailDev REST 合约，但不实现 Socket.IO 或 Node API；独立的 MailCatcher
-facade 只覆盖有限的 messages API，不模拟 MailCatcher 的实时协议。OwlMail 完全
-没有 Mailpit facade：不实现 Mailpit 的任何路由，也不作任何兼容性承诺。
+**历史快照。** MailCatcher 当时的[源码版本](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/lib/mail_catcher/version.rb)为 0.11.0，旧版指南将同一提交误标为 0.11.2。
+该快照领先于 [v0.10.0](https://github.com/sj26/mailcatcher/releases/tag/v0.10.0)。
+Mailpit 的审查提交在 [v1.31.1](https://github.com/axllent/mailpit/tree/17a70ba7a87dc96c04646a59493389ec17af5cfb)
+之后，多出 `56d501b`、`39351ee` 和 `0bbbb23` 三个提交。结论仅适用于这些快照。本次未做同负载性能测试。
 
 ## 功能对比
 
-| 能力 | OwlMail 0.10.0 | MailDev 3.0.0-rc.3 | MailCatcher main 0.11.2 | Mailpit main（v1.31.1 之后）|
+| 能力 | OwlMail 0.15.6 | MailDev 3.0.1 | MailCatcher main 0.11.0 | Mailpit v1.31.1 + 3 |
 |---|---|---|---|---|
-| 运行时 | Go 单二进制，内嵌 Web 资源 | Node.js 20+、TypeScript monorepo、React | Ruby 3.3+、EventMachine/Sinatra | Go 单二进制，内嵌 Vue 3 与 Bootstrap 5 资源 |
-| 核心优势 | AI 辅助测试、可恢复存储、自动化和明确资源限制 | 交互式邮件检查与集成广度 | 极简 Ruby/sendmail 工作流 | 单个二进制内的邮件检查与校验功能广度 |
-| 配置 | 扁平分层 YAML/JSON（严格校验文件结构）、环境变量兼容别名、CLI 及组件启动检查 | TypeScript/JavaScript 应用配置及环境变量 | 命令行配置 | CLI 参数与 `MP_*` 环境变量；只有 relay、转发和标签规则使用 YAML 文件 |
-| SMTP 捕获 | SMTP、STARTTLS、直接 SMTPS | 可配置 SMTP/TLS | 简单 SMTP Server | SMTP，可选 STARTTLS、强制 STARTTLS 模式与强制 SSL/TLS 模式 |
-| 邮件大小 | 可配置，默认 100 MiB | 可配置，当前 main 默认 50 MiB | 未记录等价控制 | `--max-message-size` 可配置，默认 50 MiB（flag 帮助写作 MB，代码按 1024×1024 换算），`0` 表示不限制，同时限制 `/api/v1/send` 请求体 |
-| DATA 并发 | 进程级可配置，默认 8，0 为无限制 | 未记录等价 DATA 限流 | 未记录等价限流 | 被审查源码中未发现进程级限流；`--smtp-max-recipients` 将单封收件人数限制为 100 |
-| 持久化 | EML 原子提交、恢复、quarantine 及可选 SQLite 邮箱索引 | 可选 EML/附件目录并在启动时恢复 | SQLite 内存数据库 | 单个 SQLite 数据库保存 zstd 压缩后的原始邮件；未设置 `--database` 时使用退出即删除的临时文件 |
-| 保留策略 | 按时间、数量和本地磁盘占用 | 最大邮件数量 | 最大消息数量 | 按邮件数量（默认 500）和邮件时间；没有本地磁盘占用上限 |
-| 附件 | 流式 staging；本地或可选 S3，并提供缓存式 readiness 探测 | 启用持久化时保存本地附件 | 随内存消息数据库保存 | 从已保存的原始邮件按需解析，并提供图片缩略图路由；没有远程对象存储 |
-| REST API | 原生版本化及历史路由，以及默认关闭的 MailDev 和 MailCatcher facade | 当前接口位于 /api | messages API 位于 /messages | `/api/v1` 路由，附带生成的 `swagger.json` 与内嵌 Swagger UI；没有 MailDev 或 MailCatcher facade |
-| 实时更新 | 原生 RFC 6455 WebSocket | Socket.IO | WebSocket，浏览器可退化为轮询 | 原生 RFC 6455 WebSocket，位于 `/api/events` |
-| UI | 轻量多语言收件箱，包含安全 HTML 隔离、响应式宽度、标签页、历史和键盘导航 | React UI、源码/Header 与响应式预览 | 简单 HTML/纯文本/源码视图及键盘导航 | Vue/Bootstrap 界面，含搜索过滤、标签、深色主题、移动端预览、HTML 兼容性、链接与 SpamAssassin 检查以及 HTML 截图；被审查源码中未发现多语言层 |
-| MCP | 默认关闭的 Streamable HTTP 与 stdio，含七个只读工具、资源和 Prompts | HTTP 与 stdio，更丰富的工具、资源和 Prompts | 无内置 MCP | 无内置 MCP |
-| Webhook | 过滤、模板、HMAC、重试、本地 outbox、可选 Redis Streams | 无等价通用持久 Webhook 管道 | 无内置通用 Webhook | 单个 `--webhook-url` 在新邮件到达时收到一次 JSON POST，带限速和可选延迟；没有过滤、签名、重试或持久 outbox |
-| Relay | 原生 v1 路由使用持久异步任务、流式 DATA、明确 TLS 模式和有界重试；历史与兼容路由保留原有的非任务行为 | 手动与自动出站 SMTP 中继 | 无可比的出站中继流程 | 通过 `POST /api/v1/message/{ID}/release` 同步投递，支持收件人允许与阻止正则，另有自动中继和独立的转发配置 |
-| sendmail 替代 | `owlmail sendmail` | 未记录内置等价命令 | `catchmail` | `mailpit sendmail`，以及同一代码树构建的独立 sendmail 二进制 |
-| 可观测性 | 公共 liveness/readiness、可选 Prometheus 指标、console 或 JSON 日志 | 健康端点与应用日志 | 基础应用日志 | `livez` 与 `readyz` 端点、可等待就绪的 `mailpit readyz` 命令，以及可挂在 Web 监听器或独立端口上的 Prometheus 指标 |
-| 嵌入能力 | 无稳定公共 Go SDK，internal 不是公共接口 | 公共 Node API | 主要作为独立 Ruby 命令 | 无文档化嵌入接口；存储、SMTP 和 POP3 都位于 `internal/` |
-| Base path | Web、API、WebSocket 与 MCP 均支持可配置 URL 前缀 | 支持 | 通过 http-path 支持 | 通过 `--webroot` 支持 |
-| 鉴权 | Web Basic Auth；真实 SMTP AUTH；可选强制 TLS | Web 与入站 SMTP 凭据 | 面向可信开发环境 | Web/API、SMTP、POP3 与 Send API 各自使用独立 htpasswd 文件；可选 UI TLS；提供接受任意 SMTP 凭据的模式 |
-| 多实例共享邮箱 | 不支持 | 不支持 | 不支持 | `--tenant-id` 为所有表加前缀，数据库值为 `http(s)` 时使用 rqlite 驱动打开，因此多实例可共享同一数据库；并发写入行为未在此验证 |
+| 运行时 | 单个 Go 可执行文件内嵌 Web 资源 | Node.js（20.x 需 20.19+，22.x 需 22.12+，或 ≥24）、TypeScript 和 React | Ruby 3.3+、EventMachine/Sinatra | Go 单二进制，内嵌 Vue 3 与 Bootstrap 5 资源 |
+| 常用场景 | 按测试批次等待、断言与清理 | Node 进程内测试和浏览器检查 | 极简 Ruby/sendmail 工作流 | 单个二进制内的邮件检查与校验功能广度 |
+| 配置 | 扁平 YAML/JSON 文件、环境变量别名和 CLI | JS/TS 或 JSON 文件、环境变量和 CLI | 命令行配置 | CLI 参数与 `MP_*` 环境变量。只有 relay、转发和标签规则使用 YAML 文件 |
+| SMTP 收信 | 可在主端口启用 STARTTLS，另开 SMTPS 端口 | 默认明文，可在监听端口启用隐式 TLS | 简单 SMTP Server | SMTP，可选 STARTTLS、强制 STARTTLS 模式与强制 SSL/TLS 模式 |
+| 邮件大小 | 默认 100 MiB，按 MiB 配置 | 默认 50 MiB，按字节配置 | 未记录等价控制 | `--max-message-size` 可配置，默认 50 MiB（flag 帮助写作 MB，代码按 1024×1024 换算），`0` 表示不限制，同时限制 `/api/v1/send` 请求体 |
+| DATA 并发 | 每进程默认 8，设为 0 表示不限 | 未见对应的进程级 DATA 限流说明 | 未记录等价限流 | 被审查源码中未发现进程级限流。`--smtp-max-recipients` 将单封收件人数限制为 100 |
+| 持久化 | EML 原子提交、恢复、异常文件隔离和可选 SQLite 索引 | 可配置 EML 和附件目录，启动时恢复 | SQLite 内存数据库 | 单个 SQLite 数据库保存 zstd 压缩后的原始邮件。未设置 `--database` 时使用退出即删除的临时文件 |
+| 保留策略 | 按天数、封数、本地磁盘用量 | `--max-emails` 限制封数 | 最大消息数量 | 按邮件数量（默认 500）和邮件时间。没有本地磁盘占用上限 |
+| 附件 | 解码文件存本地或 S3 | 本地文件 | 随内存消息数据库保存 | 从已保存的原始邮件按需解析，并提供图片缩略图路由。没有远程对象存储 |
+| REST API | `/api/v1`、历史路由和可选兼容接口 | `/api` | `/messages` | `/api/v1` 路由，附带生成的 `swagger.json` 与内嵌 Swagger UI。没有 MailDev 或 MailCatcher facade |
+| 实时更新 | 标准 WebSocket，地址为 `/api/v1/ws` | Socket.IO | WebSocket，浏览器可退化为轮询 | 原生 RFC 6455 WebSocket，位于 `/api/events` |
+| 界面 | 多宽度预览、Verify、Deliveries 与 ZIP 导出 | React 多宽度预览、邮件头与原文 | 简单 HTML/纯文本/源码视图及键盘导航 | Vue/Bootstrap 界面，含搜索过滤、标签、深色主题、移动端预览、HTML 兼容性、链接与 SpamAssassin 检查以及 HTML 截图。被审查源码中未发现多语言层 |
+| MCP | 7 个只读工具，可等待收信 | 5 个工具，可删除单封和下载附件 | 无内置 MCP | 无内置 MCP |
+| Webhook | 过滤、模板、HMAC、重试、本地待发记录和可选 Redis Streams | 应用自行订阅 Node 或 Socket.IO 事件 | 无内置通用 Webhook | 单个 `--webhook-url` 在新邮件到达时收到一次 JSON POST，带限速和可选延迟。没有过滤、签名、重试或持久 outbox |
+| 转发 | 手动和自动转发共用可恢复任务 | 手动和自动 SMTP 转发 | 无可比的出站中继流程 | 通过 `POST /api/v1/message/{ID}/release` 同步投递，支持收件人允许与阻止正则，另有自动中继和独立的转发配置 |
+| sendmail 替代 | `owlmail sendmail` | 未见内置等价命令 | `catchmail` | `mailpit sendmail`，以及同一代码树构建的独立 sendmail 二进制 |
+| 运维 | 存活和就绪检查、可选 Prometheus 指标、JSON 日志 | 健康端点和应用日志 | 基础应用日志 | `livez` 与 `readyz` 端点、可等待就绪的 `mailpit readyz` 命令，以及可挂在 Web 监听器或独立端口上的 Prometheus 指标 |
+| 嵌入能力 | Go 包位于 `internal/` | 公开 Node API | 主要作为独立 Ruby 命令 | 无文档化嵌入接口。存储、SMTP 和 POP3 都位于 `internal/` |
+| 路径前缀 | Web、API、WebSocket 与 MCP 均可配置 | 支持自定义前缀 | 通过 http-path 支持 | 通过 `--webroot` 支持 |
+| 鉴权 | Web Basic Auth 和 SMTP AUTH，可要求 AUTH 使用 TLS | Web 和入站 SMTP 凭据 | 面向可信开发环境 | Web/API、SMTP、POP3 与 Send API 各自使用独立 htpasswd 文件。可选 UI TLS。提供接受任意 SMTP 凭据的模式 |
+| 多实例共享邮箱 | 每个邮件目录只允许一个可写进程 | 未记录共享邮箱支持 | 不支持 | `--tenant-id` 为所有表加前缀，数据库值为 `http(s)` 时使用 rqlite 驱动打开，因此多实例可共享同一数据库。并发写入行为未在此验证 |
 
-本文不提供跨项目性能排名。运行语言、二进制大小或微基准不能代表 MIME 解析、
-磁盘压力、TLS、S3、Webhook 下游和浏览器共同作用下的端到端性能。
+运行要求、限制与常用功能的依据见 [OwlMail 架构](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Architecture.md)、
+[配置](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/config/config.go)、[运维指南](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Operations.md)、
+[MailDev CLI 版本要求](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/cli/package.json#L48-L50)、[默认值](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/cli/src/config/defaults.ts)、
+[MailDev 用法](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/README.md)、[MailCatcher 包配置](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/mailcatcher.gemspec)、
+[Mailpit 参数](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/cmd/root.go) 和[默认值](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/config/config.go)。
 
-## Mailpit 覆盖而 OwlMail 没有的部分
+### 邮件检查与存储
 
-以下都是 OwlMail 0.10.0 已验证的缺口，不是客套话。需要其中任何一项的读者应当
-选择 Mailpit：
+- [OwlMail Verify](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Email-Verification-UI.md) 可检查主题和纯文本子串、HTTP(S) 链接的主机名，
+  **不会访问链接**。[REST 断言](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/emailcheck/check.go#L28-L98) 还可检查附件数量、文件名、
+  类型、大小上限和 SHA-256，并用正则提取字段。[Mailpit](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/README.md) 提供 HTML 兼容性评分、
+  链接检查、可选 SpamAssassin 评分、POP3、标签、SMTP Chaos 和 JSON 发信接口。
+  OwlMail 的[故障接收器](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Fault-Injection.md) 是独立测试程序，用来模拟出站 Relay 和 Webhook 失败。
+- MailDev 和 OwlMail 的宿主机 CLI 默认都使用临时存储。需要重启恢复时，请分别指定独立邮件目录。
+  [MailDev](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/cli/src/server/orchestrator.ts#L116-L142) 在启动时恢复已存邮件。
+  [OwlMail](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Operations.md#L61-L119) 先提交附件，再以 EML 的原子重命名标记提交完成，恢复时隔离损坏文件。
+  SQLite 只做可重建的索引。即使启用 S3，原信、元数据和投递状态仍需在本地保存。迁移先备份并用副本验证，
+  禁止两个服务共写同一目录。
+- [MailCatcher](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/lib/mail_catcher/mail.rb#L11) 将邮件保存在内存里。[Mailpit](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/config/config.go)
+  未指定 `--database` 时使用临时数据库。原审查只核对了租户前缀和 rqlite 配置，未实测并发写入。
+- [OwlMail 发布版](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/config/mode.go#L71-L81) 拒绝启动 `multiuser`。运行标识只在可信收件箱中筛选邮件，
+  不能隔离用户权限。本文描述单机版 0.15.6，可选 MCP 写操作和多人访问不在该版本范围内。
 
-- **邮件检查。** Mailpit 基于内置的 caniemail 数据给 HTML 打分，检查 HTML 与
-  纯文本部分中的链接，并可通过运行中的 SpamAssassin 服务评估垃圾邮件评分。
-  OwlMail 均未实现。
-- **POP3 取信。** Mailpit 可以通过 POP3 把捕获的邮件交给真实邮件客户端，并有
-  独立的 TLS 证书与凭据。OwlMail 没有 POP3 监听器。
-- **标签与搜索过滤。** Mailpit 支持手动打标签，也支持按过滤规则、plus 地址、
-  `X-Tags` 头或已认证的 SMTP 用户名自动打标签，并通过 API 暴露标签。OwlMail
-  没有标签概念。
-- **故障注入。** Mailpit 的 Chaos 功能可按设定概率对发件人、收件人和认证返回
-  可配置的 SMTP 错误，用于验证应用的重试路径。OwlMail 没有等价能力。
-- **发送 API。** `POST /api/v1/send` 用独立凭据从 JSON 组装并保存邮件，测试
-  夹具不需要 SMTP 客户端。OwlMail 没有这样的路由。
-- **共享数据库。** 租户前缀加 rqlite 端点可以让多个 Mailpit 实例指向同一数据库。
-  OwlMail 的邮箱按设计属于单实例。
+### 浏览器与网络配置
 
-OwlMail 的对应优势是：带恢复与 quarantine 的事务式磁盘 EML 存储、可过滤的持久
-Webhook 管道、可跨重启的异步 Relay 任务、可选 S3 附件、明确的 SMTP DATA 并发
-上限、多语言 UI，以及只读 MCP 接口。哪一组更重要取决于工作负载，而不是排名。
+[Mailpit 的 `--allowed-hosts`](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/server/cors.go) 对经过中间件的请求检查 `Host`，
+[探针路由](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/server/server.go#L75-L76) 除外。
+[OwlMail 的 Web 策略](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_web_origin.go#L56-L135) 将浏览器的 `Origin`
+与请求自身来源、监听来源和 `-web-allowed-origins` 比较。
+[MCP](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_mcp_origin.go) 另有独立的 `-mcp-allowed-origins`。
+客户端可以省略 `Origin`。共用实例应限制网络访问并配置身份认证。
 
-## API 与实时兼容边界
+## API 与实时事件
 
 | 工作流 | MailDev | OwlMail | MailCatcher | Mailpit |
 |---|---|---|---|---|
-| 列表 | GET /api/email | 仅开启 facade 后同路径；原生为 GET /api/v1/emails | GET /messages | GET /api/v1/messages |
-| 精简列表 | GET /api/email/summary | 仅 facade 保持同路径和形状 | 未记录等价 summary 合约 | 没有独立的 summary 路由；列表响应已包含逐封摘要与邮箱总计 |
-| 详情 | GET /api/email/:id，并标记已读 | facade 保留副作用；原生详情不标记 | GET /messages/:id.json | GET /api/v1/message/{ID}，并标记已读；ID 位置可写 `latest` |
-| HTML/文本/源码 | MailDev 专用 /api 路径 | facade 与原生版本化路径 | /messages/:id.html、.plain、.source | /view/{ID}.html 与 /view/{ID}.txt 渲染正文；GET /api/v1/message/{ID}/raw 与 /headers 返回源码和 Header |
-| 附件 | MailDev attachment 路径 | facade 与原生附件路径 | /messages/:id/parts/:cid | GET /api/v1/message/{ID}/part/{PartID}，图片另有 /thumb |
-| 实时事件 | Socket.IO | 原生 WebSocket，不是 Socket.IO | 项目专用 WebSocket/轮询 | 原生 WebSocket，位于 /api/events |
-| 嵌入 API | Node MailDev 类 | 无 | 无 | 无 |
+| 列表 | `GET /api/email` | `GET /api/v1/emails` | `GET /messages` | `GET /api/v1/messages` |
+| 摘要 | `GET /api/email/summary` | `GET /api/v1/emails/preview` | 未记录摘要 API | 列表已包含摘要 |
+| 详情 | `GET /api/email/:id` 标记已读 | `GET /api/v1/emails/:id` 不改变已读状态 | `GET /messages/:id.json` | `GET /api/v1/message/{ID}` 标记已读，支持 `latest` |
+| HTML 和原文 | `/api/email/:id/html` 和 `/source` 后缀 | `/api/v1/emails/:id/html` 和 `/source` 后缀 | `/messages/:id.html`、`.plain`、`.source` | `/view/{ID}.html` 和 `/api/v1/message/{ID}/raw` |
+| 附件 | `/api/email/:id/attachment/:filename` | `/api/v1/emails/:id/attachments/:filename` | `/messages/:id/parts/:cid` | `/api/v1/message/{ID}/part/{PartID}` |
+| 实时事件 | Socket.IO | `/api/v1/ws` WebSocket | WebSocket 或轮询 | `/api/events` WebSocket |
+| 进程内嵌入 | Node `MailDev` 类 | 无公开 Go API | 独立服务 | 独立服务 |
 
-在 OwlMail 0.10.0 中，必须显式设置 OWLMAIL_MAILDEV_REST_COMPAT=true 或
--maildev-rest-compat 才会启用 OwlMail MailDev facade。它复用现有 Basic Auth、
-HTTPS、存储和 base path，但不会启用 Socket.IO。
+表中列的是原生路径，见 [MailDev REST](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/rest.md)、[OwlMail 路由](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api.go#L359-L421)、
+[MailCatcher](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/lib/mail_catcher/web/application.rb#L54-L153) 和 [Mailpit 路由](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/server/server.go)。
+OwlMail 可选的 [MailCatcher 兼容接口](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_mailcatcher_compat.go)
+只支持部分 `/messages` 路由，实时事件需单独适配。
+**OwlMail 没有 Mailpit 兼容层。** 两者原生 REST 前缀均为 `/api/v1`，但邮件、附件和事件路径都需要改写。
 
-不要把 MailCatcher HTTP 客户端直接指向 OwlMail。Mailpit 则完全没有 facade，
-其 API 客户端必须重写而不是改地址：路由前缀、标识符位置、附件寻址和事件流路径
-都不一样。仅使用 SMTP 的应用迁移更简单，因为四者都接受普通 SMTP 投递。
+### 从 MailDev 迁移
 
-## 浏览器来源防护
+使用空的临时收件箱。在一个终端启动[已发布的镜像](https://github.com/soulteary/owlmail/releases/tag/v0.15.6)，另开终端查询两组接口。
 
-Mailpit v1.31.1 新增了 `--allowed-hosts`（同时支持 `MP_ALLOWED_HOSTS`）：一个
-逗号分隔的 `Host` 头允许列表，在每条经过中间件的路由上先于其他检查执行，其
-CHANGELOG 把这项改动归入 Security，并说明用于缓解针对 API 的 DNS 重绑定。
-`livez` 与 `readyz` 探针在注册时没有套用该中间件（`server/server.go:75-76`），
-因此该允许列表对它们不生效。`server/cors.go` 中的理由
-说明了来源检查的局限：CORS 的同源分支比较的是两个由客户端提供的头，除非把判断锚定在
-运维人员声明过的值上，否则重绑定自己控制的域名的攻击者可以同时满足比较的两侧。
-Mailpit 始终放行回环名称和裸 IP 字面量，因为二者都不可能由重绑定攻击产生。
+```sh
+docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
+  -e OWLMAIL_MAILDEV_REST_COMPAT=true ghcr.io/soulteary/owlmail:0.15.6
+```
 
-OwlMail 0.10.0 在 Web UI、REST API、兼容 Facade、健康探针与 WebSocket 升级请求上
-独立于 Web Basic Auth 校验浏览器 `Origin`。Web 策略允许请求自身来源、配置的监听
-来源与 `-web-allowed-origins`。只读 MCP HTTP 端点另有更严格的允许列表，以监听
-来源及 `-mcp-allowed-origins` 为依据。不带 `Origin` 的请求仍然放行；非浏览器
-客户端通常省略该头。
+```sh
+curl --fail http://127.0.0.1:1080/api/email/summary
+curl --fail http://127.0.0.1:1080/api/v1/emails/preview
+```
 
-两种控制的边界不同。Mailpit 可选的 `Host` 允许列表检查经过中间件的路由，排除
-`livez` 与 `readyz`。OwlMail 默认的浏览器来源检查覆盖所有 Web 接口，但其 Web
-同源分支接受由请求 `Host` 推导出的来源，因此不能提供相同的 Host 允许列表式
-DNS 重绑定防护。OwlMail 应部署在受控网络中，共享访问时配置认证。
+**16 组方法和路径均已实测。** 静态路由覆盖按
+[MailDev 注册代码](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/api/src/server.ts#L260-L605)
+和 [OwlMail 兼容路由](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_maildev_compat.go#L21-L43)
+统计，有无指定转发地址分列，排除 MCP、实时事件、静态资源及框架自动注册的方法。
+兼容层须显式设置 `-maildev-rest-compat` 或上述环境变量。未开启时 16 组请求均返回 404。
 
-## Agent 集成
+2026-12-26 的[双服务对照测试](../../tests/compat/maildev/README.md)中，**6 组样本一致，10 组存在差异**。
+实测列比较 MailDev 与 OwlMail 兼容接口对同一输入的响应和副作用，既包括时间格式等细节，
+也包括转发时能否删除等行为。原生接口列供迁移参考。详见[脱敏响应基线](../../tests/compat/maildev/expected.json)。
 
-OwlMail 0.10.0 提供默认关闭的 MCP：根路径部署使用 `/mcp`，配置 base pathname
-后使用 `<base-pathname>/mcp`；本地客户端也可以运行
-`owlmail mcp-stdio -mail-directory DIR`。两个 transport 提供相同的七个封闭只读
-工具：列表、搜索、独立详情快照、受限 base64 原始源码、附件元数据、按接收顺序取得
-最新邮件，以及有界的投递等待。HTTP 等待使用事件订阅，独立的 stdio 读取器每
-500 ms 扫描已提交文件。它们还提供有界的收件箱、统计与单邮件
-资源，以及注册验证、密码重置和投递等待 Prompts。HTTP transport 与 Web API
-共用监听器和鉴权边界；生成的 Web 链接会保留外部地址与 base path。两个 transport
-都明确不提供删除、已读修改、Relay、配置修改或专用的附件解码下载工具；原始 MIME
-源码仍可能在源码工具的大小限制内包含编码后的附件载荷。
+| MailDev 与 OwlMail 兼容接口 | OwlMail 原生接口 | 样本实测 | 迁移检查 |
+|---|---|---|---|
+| `GET /api/email` | `GET /api/v1/emails` | 已知差异 | 默认完整数组变为分页对象，使用 `offset` 替代 `skip`，默认每页 50 封 |
+| `GET /api/email/summary` | `GET /api/v1/emails/preview` | 已知差异 | 从 `items` 换为 `previews`，搜索和排序参数也不同 |
+| `GET /api/email/:id` | `GET /api/v1/emails/:id` | 已知差异 | 兼容接口自动标已读，原生接口需显式调用 `PATCH /api/v1/emails/:id/read` |
+| `GET /api/email/:id/html` | `GET /api/v1/emails/:id/html` | 已知差异 | 核对内联图片和附件引用 |
+| `GET /api/email/:id/source` | `GET /api/v1/emails/:id/source` | 已知差异 | 获取原文 |
+| `GET /api/email/:id/download` | `GET /api/v1/emails/:id/raw` | 一致 | 下载 EML |
+| `GET /api/email/:id/attachment/:filename` | `GET /api/v1/emails/:id/attachments/:filename` | 一致 | 注意 attachment 的单复数，使用生成的文件名，验证重名附件 |
+| `DELETE /api/email/:id` | `DELETE /api/v1/emails/:id` | 已知差异 | OwlMail 会保护待转发源邮件，删除可返回 409 |
+| `POST /api/email/delete` | `DELETE /api/v1/emails/batch` | 一致 | 批删的方法及结果字段变化 |
+| `DELETE /api/email/all` | `DELETE /api/v1/emails` | 一致 | 共用实例优先按运行标识清理 |
+| `PATCH /api/email/read-all` | `PATCH /api/v1/emails/read` | 一致 | 计数的返回结构不同 |
+| `POST /api/email/:id/relay` | `POST /api/v1/emails/:id/actions/relay` | 已知差异 | 原生接口返回 202，需继续查任务 |
+| `POST /api/email/:id/relay/:relayTo` | `POST /api/v1/emails/:id/actions/relay/:relayTo` | 已知差异 | 显式指定收件人，同样是异步任务 |
+| `GET /api/config` | `GET /api/v1/settings` | 已知差异 | 字段集合不同 |
+| `GET /api/healthz` | `GET /api/v1/health` | 一致 | 原生另有 `/api/v1/ready` 检查就绪状态 |
+| `GET /api/reloadMailsFromDirectory` | `POST /api/v1/emails/reload` | 已知差异 | 方法由 GET 变为 POST |
 
-MailDev 3 的 MCP 范围更广，同时支持 HTTP 和 stdio。两者的工具名称和载荷不能
-直接互换，已有 MailDev MCP 客户端仍需显式兼容验证。
+原文和下载的 EML 都与输入逐字节一致。原文接口在 MailDev 中没有 Content-Type，OwlMail 返回
+`application/octet-stream`。HTML 中的 CID 图片在 MailDev 中变为 data URL，OwlMail 则返回附件路径。
+使用自定义 SMTP 端口时，MailDev 配置接口仍报 1025，OwlMail 返回实际监听端口。
+导入无元数据的 EML 后，MailDev 标为已读，OwlMail 标为未读，重启后仍有该差异。
 
-MailCatcher 没有内置 MCP；Agent 只能通过单独的工具或适配器使用其 HTTP API。
+两种转发请求中，本机接收器都将 DATA 确认推迟了 32 秒。MailDev 等待确认后返回成功。
+OwlMail 兼容接口先超时返回 500，随后任务成功。转发期间尝试删除原信，MailDev 返回 200，
+OwlMail 返回 409。指定转发收件人后，MailDev 在当前进程内把 `to` 改为转发地址，OwlMail 保留原值。
+详见[逐项结果](../../tests/compat/maildev/README.md#observed-differences)。
 
-Mailpit 同样没有内置 MCP：对被审查代码树做大小写不敏感检索，找不到任何 MCP
-transport、工具或资源注册。它的 `/api/v1` 接口文档完整，`latest` 别名对 Agent
-也很方便，但 MCP 客户端访问它需要单独的适配器，而这种适配器除非手工加以限制，
-否则是可读写的。
+[MailDev](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/api/src/server.ts#L625-L654) 通过 Socket.IO 推送 `newMail` 摘要和 `deleteMail`，
+[首次读详情](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/api/src/server.ts#L347-L367) 还会推送 `readMail`。
+[OwlMail WebSocket](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/API-Reference.md#L436-L468) 使用 JSON 的 `type` 表示 `new` 或 `delete`。
+历史别名 [`/socket.io`](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api.go#L537-L538) 仍使用标准 WebSocket。
+Socket.IO 客户端和 Node 进程内接口需要分别改写。
 
-## 存储与可靠性边界
+### 并行测试与 Agent
 
-OwlMail 在最终 EML 标记前提交附件，只在完整存储事务成功后将邮件暴露给 API，
-并在启动恢复时隔离不完整或不可解析的文件。可选 S3 模式只远程保存解码附件；
-EML、元数据、事务状态和 Webhook outbox 仍保留在本地。
+两条流水线发送的邮件主题和收件人相同时，只取最新一封可能取到另一个任务的邮件。
+使用 MailDev 时可[为每个测试进程启动独立实例](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/api.md#L115-L164)，由系统分配端口，
+在触发业务前监听 `new`。OwlMail 也支持[动态端口](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Operations.md#L916-L930)。
+共用测试实例时可使用[按运行批次筛选的接口](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Delivery-Waits-and-Test-Runs.md)。
 
-MailDev 可保存并恢复 EML 和附件，但其存储模型与 OwlMail 的事务和 quarantine
-保证并不相同。
+1. 用 `GET /api/v1/emails/cursor` 保存游标，然后触发业务邮件，附上唯一的 `X-OwlMail-Run-ID`。
+2. 调用 `POST /api/v1/emails/wait`，传入 `after`、`run_id` 和精确匹配信封收件人的 `recipient`。
+   HTTP 200 仍可能返回 `timed_out: true`。进程重启后游标失效。
+3. 调用 `POST /api/v1/emails/:id/check` 并检查 `passed`。
+4. 使用 `DELETE /api/v1/test-runs/:runID/emails` 清理，检查 `failed` 和 `more_possible`。
+   [双批次回归测试](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_delivery_wait_test.go#L18-L61) 验证清理当前批次后，另一个批次仍然可读。
 
-MailCatcher 使用内存 SQLite。消息上限能限制活动收件箱，但它不是持久归档。
+MailDev 和 OwlMail 均支持可选的 Streamable HTTP 和 stdio MCP。切换时需要调整客户端的工具名、参数和权限。
 
-Mailpit 把全部数据放进单个 SQLite 数据库：原始邮件按可配置等级用 zstd 压缩，
-搜索索引与标签同库保存，除非用 `--disable-wal` 适配 NFS 挂载，否则启用 WAL。
-未设置 `--database` 时数据库是退出即删除的临时文件，因此默认配置刻意不持久；
-设置之后邮箱可跨重启保留。写入中断后的恢复依赖数据库引擎本身，而不是独立的
-quarantine 合约。
+- [MailDev 工具](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/mcp/src/handlers.ts#L223-L325) 包括 `maildev_search_emails`、
+  `maildev_get_email`、`maildev_get_latest_email`、`maildev_delete_email` 和 `maildev_get_attachment`。
+  [stdio 进程](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/mcp/src/server.ts#L38-L53) 调用 REST。
+  [`monitor-email-delivery`](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/mcp.md#L203-L211) 是提示词。
+- [OwlMail MCP](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/MCP-Reference.md) 默认关闭。HTTP 与 Web 共用监听器，路径为
+  `<base-pathname>/mcp`。`owlmail mcp-stdio -mail-directory DIR` 扫描已提交的 EML 文件。
+  两种传输都提供 `list_emails`、`search_emails`、`get_email`、`get_email_source`、
+  `list_attachments`、`get_latest_email` 和 `wait_for_email`。原始 MIME 中可能包含编码后的附件。
+  0.15.6 没有专用的解码附件下载、删除、标记已读或转发工具。清理操作请使用 REST。
 
-四者都不应被描述为支持水平扩展、共享数据库的生产邮箱系统。Mailpit 的租户前缀
-与 rqlite 选项最接近，但即便如此，被审查源码也没有说明并发写入的行为。
+**0.16.0 新增能力，未计入 0.15.6 对比。** OwlMail 单机 HTTP 的[工具清单](MCP-Reference.md)可按需增加
+`get_attachment`、`check_email`、`mark_email_read` 和 `delete_email`。迁移 MailDev 客户端时，
+请按生成文件名下载附件并核对摘要。先展示删除预览，确认邮件 ID 后再传 `dry_run: false`。
+默认七项和目录 stdio 保持只读，按测试批次清理仍走 REST。
 
-## 选型建议
+### 配置与外发
 
-以下情况优先选择 **OwlMail 0.10.0**：需要单文件部署、ARM/跨平台、AI 辅助集成
-测试、持久 Webhook 自动化、磁盘异常恢复、可选 S3 附件、SMTP 资源控制或有界
-只读 Agent 接口。
+[已映射变量](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/config/config.go#L68-L146) 的优先级从高到低依次为 CLI 参数、
+`MAILDEV_*`、`OWLMAIL_*`、配置文件、默认值。迁移后应删除重复的旧变量。
 
-以下情况优先选择 **MailDev**：需要更完整的交互 UI、Node 嵌入、精确
-Socket.IO 或更广的 MCP 工作流。
+| MailDev CLI | OwlMail | 检查项 |
+|---|---|---|
+| SMTP `[::]:1025`，Web `0.0.0.0:1080` | 宿主机端口相同，均监听 `localhost` | [容器](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/Dockerfile#L68-L80) 使用 `0.0.0.0` 和 `/app/mail`，持久化需挂卷。 |
+| `--incoming-secure` | `-tls` 与 `-smtps-port` | MailDev 在监听端口使用隐式 TLS。OwlMail 在主端口开启 STARTTLS，并在 465 提供 SMTPS。`-smtps-port 0` 可关闭第二个监听器。 |
+| `MAILDEV_MAX_MESSAGE_SIZE=52428800` | `OWLMAIL_SMTP_MAX_MESSAGE_MB=50` | 字节换成正整数 MiB。 |
+| `MAILDEV_MAX_EMAILS=1000` | `OWLMAIL_MAIL_MAX_MESSAGES=1000` | 导入前核对保留策略。 |
+| `MAILDEV_MCP=true` | `OWLMAIL_MCP_ENABLED=true` | 启用后路径默认为 `/mcp`，需调整工具调用。 |
+| `MAILDEV_AUTO_RELAY=qa@example.test` | `OWLMAIL_AUTO_RELAY=true` 加 `OWLMAIL_AUTO_RELAY_ADDR=qa@example.test` | 拆分开关与地址。 |
+| 默认 25 端口，上游支持时升级 STARTTLS | 默认 587 端口，模式为 `plain` | 显式设置 `OWLMAIL_OUTGOING_PORT` 与 `OWLMAIL_OUTGOING_TLS_MODE`。使用凭据时须选 `starttls` 或 `smtps`。清除旧的 `MAILDEV_OUTGOING_SECURE`。 |
 
-以下情况优先选择 **MailCatcher**：熟悉 Ruby，且 catchmail 与最小部署流程
-比持久化、Relay、Webhook 或 Agent 集成更重要。
+见 [MailDev SMTP](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/smtp/src/server.ts#L520-L558)、[出站默认值](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/cli/src/server/orchestrator.ts#L300-L341)、
+[STARTTLS](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/README.md#L177-L185)、[OwlMail 监听配置](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Operations.md#L654-L662)、
+[出站配置优先级](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/config/config.go#L208-L228) 和[凭据校验](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/outgoing/smtp.go#L47-L92)。
 
-以下情况优先选择 **Mailpit**：HTML 兼容性、链接或 SpamAssassin 检查、POP3
-取信、邮件标签、SMTP 故障注入、发送 API 或按租户切分的共享数据库，比 OwlMail
-的事务式磁盘存储、持久 Webhook 管道或只读 MCP 接口更重要。
+**启用转发前先复核实际收件人。** 开启自动转发、使用原始信封收件人且未指定统一转发地址时，
+[MailDev](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/smtp/src/relay.ts#L272-L297) 按文件顺序取最后命中的规则，未匹配时默认允许。
+OwlMail [加载时将规则分组](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/cmd/owlmail/main.go#L1396-L1429)，并按[先 deny、后 allow 的顺序处理](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/outgoing/outgoing.go#L228-L296)。
+有允许列表时，未命中默认拒绝。下表结果已由[本机 SMTP 接收器](../../tests/compat/maildev/expected.json)记录。每组额外发送一封双方都允许的邮件，确认接收器可用。
 
-从 MailDev 迁移时，应先盘点 REST 和实时客户端，再决定是否开启 facade。
-从 MailCatcher 迁移时，应把 SMTP 捕获和 sendmail 替代视为可迁移概念，并对
-HTTP 与 WebSocket 集成逐项适配。从 Mailpit 迁移时，只有 SMTP 捕获和 sendmail
-替代能够平移，所有 REST 与 WebSocket 集成都必须重写，而上文列出的检查、标签和
-POP3 访问在 OwlMail 中没有落点。
+| 文件中的规则顺序 | 信封收件人 | MailDev | OwlMail |
+|---|---|---|---|
+| 先 `allow *`，再 `deny *@example.test` | `qa@example.test` | 拒绝 | 允许 |
+| 仅 `allow qa@example.test` | `other@example.test` | 允许 | 拒绝 |
 
-## 本基线下 OwlMail 0.10.0 的已知边界
+[MailDev](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/packages/smtp/src/server.ts#L791-L808) 等自动转发尝试结束后才发出 `new`。
+[OwlMail](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Relay-Recovery.md) 记录转发意图并在后台执行。原生接口返回 202 和任务地址。
+[兼容接口](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/internal/api/api_maildev_compat.go#L303-L324) 最长等待同一任务 30 秒，
+成功时返回 `true`。重试前先查任务状态。恢复后可能重复投递，上游 SMTP 接收也不能证明最终入箱。
 
-- 原生 WebSocket 不是 Socket.IO。
-- 没有稳定公共 Go 嵌入 SDK；`internal/` 包不是受支持的嵌入接口。
-- 原生 v1 Relay 仍为异步；配置持久邮件目录后状态可跨重启恢复，语义为“至少一次”而非
-  “恰好一次”。
-- 邮箱、SQLite 索引、Webhook outbox 和 Relay 任务状态都属于单个 OwlMail
-  实例；不提供共享的多实例邮箱数据库。
-- MCP 有意保持只读和有界，不提供附件二进制，也不提供修改、Relay 或配置工具。
-- 没有 Mailpit 兼容 facade，也没有与 Mailpit 的 HTML、链接和 SpamAssassin
-  检查、POP3 取信、邮件标签、Chaos 故障注入或发送 API 等价的能力。
-
-以上是 OwlMail 路线观察，并不表示 MailDev、MailCatcher 或 Mailpit 一定实现
-同等能力。
-
-## 主要源码
-
-- OwlMail API：[docs/zh-CN/API-Reference.md](./API-Reference.md)
-- OwlMail 运维：[docs/zh-CN/Operations.md](./Operations.md)
-- [MailDev README](https://github.com/maildev/maildev/blob/9d4141f42b0acedfa544a306f96a5373ded8c8a3/README.md)
-- [MailDev REST](https://github.com/maildev/maildev/blob/9d4141f42b0acedfa544a306f96a5373ded8c8a3/docs/rest.md)
-- [MailDev MCP](https://github.com/maildev/maildev/blob/9d4141f42b0acedfa544a306f96a5373ded8c8a3/docs/mcp.md)
-- [MailCatcher README](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/README.md)
-- [MailCatcher 版本](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/lib/mail_catcher/version.rb)
-- [Mailpit README](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/README.md)
-- [Mailpit CHANGELOG](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/CHANGELOG.md)
-- Mailpit 参数与默认值：[cmd/root.go](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/cmd/root.go) 与 [config/config.go](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/config/config.go)
-- [Mailpit HTTP 路由](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/server/server.go)
-- [Mailpit Host 允许列表](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/server/cors.go)
-
-The source-pinned comparison remains based on 0.11.1. Version 0.12.0 added structured Reply-To and dynamic listener ports, and fixes CID/nested MIME handling; see the current release notes for these additions.
+[Webhook 投递](https://github.com/soulteary/owlmail/blob/2701dd8c19bf2771d33e14cdb8fc15f62b465beb/docs/en/Webhook-Forwarding.md#L145-L166) 有独立的重试策略。
+需要跨重启恢复时，使用持久邮件目录和开启持久化的 Redis Streams，并按 `X-OwlMail-Delivery-ID` 去重。
+仅靠本地待发记录无法恢复所有已交给内存队列的事件。

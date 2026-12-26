@@ -8,7 +8,15 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'examples/testing/**'
+      - 'docs/en/AI-Agent-Testing.md'
+      - 'docs/zh-CN/AI-Agent-Testing.md'
+      - 'examples/multiuser/**'
+      - 'tests/multiuser/preflight/**'
+      - 'tests/multiuser/review.json'
+      - 'openapi/multiuser.json'
+      - 'VERSION'
       - 'tests/gorge/**'
+      - 'tests/docs/integration-workflow.test.js'
       - '.github/workflows/integration-examples.yml'
   pull_request:
     branches: [ main, develop ]
@@ -17,7 +25,15 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'examples/testing/**'
+      - 'docs/en/AI-Agent-Testing.md'
+      - 'docs/zh-CN/AI-Agent-Testing.md'
+      - 'examples/multiuser/**'
+      - 'tests/multiuser/preflight/**'
+      - 'tests/multiuser/review.json'
+      - 'openapi/multiuser.json'
+      - 'VERSION'
       - 'tests/gorge/**'
+      - 'tests/docs/integration-workflow.test.js'
       - '.github/workflows/integration-examples.yml'
   workflow_dispatch:
 
@@ -51,9 +67,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          log_file="${RUNNER_TEMP}/owlmail-integration.log"
-          mail_dir="${RUNNER_TEMP}/owlmail-example-mail"
-          mkdir -p "$mail_dir"
+          scratch=$(mktemp -d "${RUNNER_TEMP}/owlmail-example.XXXXXXXX")
+          stage=startup
           owlmail_pid=""
           cleanup() {
             status=$?
@@ -62,17 +77,20 @@ jobs:
               wait "$owlmail_pid" 2>/dev/null || true
             fi
             if [ "$status" -ne 0 ]; then
-              cat "$log_file"
+              # Keep the failing stage, never the SMTP transcript or message payload.
+              printf 'stage=%s exit=%s\n' "$stage" "$status" | tee "${RUNNER_TEMP}/owlmail-integration.log"
             fi
+            rm -rf -- "$scratch"
             exit "$status"
           }
           trap cleanup EXIT
 
           "${RUNNER_TEMP}/owlmail" \
+            -ip 127.0.0.1 \
             -smtp 1025 \
             -web 1080 \
             -web-ip 127.0.0.1 \
-            -mail-directory "$mail_dir" >"$log_file" 2>&1 &
+            -mail-directory "$scratch/mail" >"$scratch/server.log" 2>&1 &
           owlmail_pid=$!
 
           ready=false
@@ -89,13 +107,20 @@ jobs:
             exit 1
           fi
 
+          stage=javascript-polling
           node --version
           node examples/testing/javascript/email-test.mjs
+          stage=javascript-cursor
+          node examples/testing/javascript/run-check.mjs
+          stage=python-polling
           python3 --version
           python3 examples/testing/python/email_test.py
+          stage=python-cursor
+          python3 examples/testing/python/run_check.py
+          stage=go-polling-and-cursor
           OWLMAIL_RUN_INTEGRATION_TEST=1 go test -count=1 ./examples/testing/go -v
 
-      - name: Upload OwlMail log on failure
+      - name: Upload sanitized example diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -103,6 +128,51 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/owlmail-integration.log
           if-no-files-found: error
+
+  mcp-readonly:
+    name: Read-only MCP over HTTP and stdio
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build the checkout for the read-only client
+        run: go build -mod=readonly -o "${RUNNER_TEMP}/owlmail" ./cmd/owlmail
+      - name: Verify default MCP tools against disposable mailboxes
+        env:
+          OWLMAIL_MCP_TEST_BINARY: ${{ runner.temp }}/owlmail
+        run: go test -race -count=1 -timeout=90s -run '^TestReadOnlyAgent$' -v ./examples/testing/mcp
+      - name: Check stdio isolation and unchanged directory artifacts
+        run: go test -race -count=1 -timeout=90s -run '^Test(MCPStdioStartsReadOnlyMailboxAndStopsAtEOF|RefreshReadOnlyMailboxObservesNewMailWithoutMutatingArtifacts)$' ./cmd/owlmail ./internal/mailserver
+
+  mcp-controlled:
+    name: Opt-in MCP actions and cleanup boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build and identify the checkout
+        run: |
+          git rev-parse HEAD
+          go build -mod=readonly -o "${RUNNER_TEMP}/owlmail" ./cmd/owlmail
+          sha256sum "${RUNNER_TEMP}/owlmail"
+      - name: Verify both HTTP protocols, revocation, delivery ordering and relay protection
+        env:
+          OWLMAIL_MCP_CONTROL_BINARY: ${{ runner.temp }}/owlmail
+        run: go test -race -count=1 -timeout=120s -run '^TestControlledAgent$' -v ./examples/testing/mcp
+      - name: Check partial failures and the 1000-message cleanup limit
+        run: go test -race -tags integration_examples -count=1 -timeout=240s -run '^TestRunCleanupBoundaries$' ./internal/api
 
   gorge-smtp:
     name: Pinned Gorge SMTP adapter
@@ -198,3 +268,55 @@ jobs:
           OWLMAIL_GORGE_BINARY: ${{ runner.temp }}/gorge-mailer
           OWLMAIL_PHORGE_SOURCE: ${{ github.workspace }}/phorge
         run: go test -race -tags phorge_integration ./tests/gorge -run '^TestPinnedPhorgeAdapter$' -count=1 -timeout=120s -v
+
+  multiuser-preflight:
+    name: Rehearse SIM-01 and prepare isolated A/B configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout OwlMail
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: owlmail
+          persist-credentials: false
+      - name: Check offline inventories, identity, delivery and recovery
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s tests/multiuser/preflight
+      - name: Checkout pinned Stargate example
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: soulteary/stargate
+          ref: 245bce12ba7044cd646e5d6d853bf74ff7ff967e
+          path: stargate
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: owlmail/go.mod
+          cache-dependency-path: owlmail/go.sum
+      - name: Compare SIM-01 with the personal API without starting services
+        working-directory: owlmail
+        run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardRehearsal$' ./internal/api
+      - name: Check SIM-01 history and address reuse under both claim policies
+        working-directory: owlmail
+        run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardHistory$' ./internal/api
+      - name: Compare the SIM-01 identity review with the Go proxy contract
+        working-directory: owlmail
+        run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardSignoff$' ./internal/api
+      - name: Compare both SIM-01 notification policies with the personal API
+        working-directory: owlmail
+        run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardNotifications$' ./internal/api
+      - name: Reconcile SIM-01 restoration and verify that startup stays gated
+        working-directory: owlmail
+        run: python3 -B tests/multiuser/preflight/release_review.py > /dev/null
+      - name: Install htpasswd when missing
+        run: |
+          if ! command -v htpasswd >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y apache2-utils
+          fi
+      - name: Check private configuration without starting services
+        working-directory: owlmail
+        env:
+          OWLMAIL_STARGATE_SOURCE: ${{ github.workspace }}/stargate
+        run: go test -tags multiuser_u0 -count=1 -run '^TestMultiuserPreparation$' ./cmd/owlmail

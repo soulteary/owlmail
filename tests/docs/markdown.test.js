@@ -8,19 +8,8 @@ const currentVersion = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim(
 const currentTag = `v${currentVersion}`;
 const currentReleaseNote = `Release-${currentVersion}.md`;
 const currentVersionPattern = currentVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const translatedReadmes = [
-  "README.md",
-  "README.zh-CN.md",
-  "README.de.md",
-  "README.fr.md",
-  "README.it.md",
-  "README.ja.md",
-  "README.ko.md",
-];
-const configurationReferences = new Map([
-  ["README.md", "docs/en/Configuration-Reference.md"],
-  ["README.zh-CN.md", "docs/zh-CN/Configuration-Reference.md"],
-]);
+const readmeLocales = require("./readme-locales");
+const translatedReadmes = [...readmeLocales.keys()];
 const securityFiles = [
   "SECURITY.md",
   "SECURITY.zh-CN.md",
@@ -51,6 +40,28 @@ test("Webhook demo publishes host ports on loopback only", () => {
   assert.doesNotMatch(compose, /^\s*-\s*["']?(?:9000|1025|1080):/m);
   assert.ok(compose.includes(`image: ghcr.io/soulteary/owlmail:${currentVersion}`));
   assert.doesNotMatch(compose, /^\s*image:\s*soulteary\/owlmail/m);
+});
+
+test("Webhook walkthroughs use the Compose images and the same startup commands", () => {
+  const directory = path.join(root, "examples/webhooks/soulteary-webhook");
+  const { services } = Bun.YAML.parse(fs.readFileSync(path.join(directory, "compose.yaml"), "utf8"));
+  const examples = (markdown) => fencedBlocks(markdown, ["bash"]).map(({ body }) => body.trim());
+  const english = examples(fs.readFileSync(path.join(directory, "README.md"), "utf8"));
+  const startup = english.find((cmd) => cmd.startsWith("cd examples/webhooks/soulteary-webhook"));
+  assert.ok(startup && startup.includes("openssl rand -hex 32") && startup.endsWith("docker compose up"));
+  const ready = english.findIndex((cmd) => cmd.includes("/readyz"));
+  const send = english.findIndex((cmd) => cmd.includes("smtp://127.0.0.1:1025"));
+  assert.ok(ready > english.indexOf(startup) && send > ready, "wait for the local stack before SMTP");
+  for (const locale of ["en", "zh-CN"]) {
+    const demo = fs.readFileSync(path.join(directory, locale === "en" ? "README.md" : "README.zh-CN.md"), "utf8");
+    const guide = fs.readFileSync(path.join(root, "docs", locale, "Webhook-Forwarding.md"), "utf8");
+    for (const { image } of Object.values(services)) {
+      assert.ok(demo.includes(image) && guide.includes(image), `${locale} must use ${image}`);
+    }
+    assert.ok(demo.split("\n")[0].includes(currentVersion), `${locale} demo heading has the wrong version`);
+    assert.ok(examples(guide).includes(startup), `${locale} startup differs from the demo`);
+    assert.deepEqual(examples(demo), english, `${locale} demo commands differ from the English example`);
+  }
 });
 
 test("Webhook demo distinguishes HTTP proxying from SMTP network controls", () => {
@@ -129,6 +140,11 @@ function localDestinations(markdown) {
   }
 
   return destinations;
+}
+
+function localPaths(markdown) {
+  return new Set(localDestinations(withoutFencedCode(markdown).text)
+    .map((link) => link.split(/[?#]/, 1)[0].replace(/^\.\//, "")));
 }
 
 function fencedBlocks(markdown, acceptedLanguages) {
@@ -211,9 +227,20 @@ function extractConfigContract() {
   const defaults = new Map(
     [...defaultBlock.matchAll(/^\s*(\w+):\s*([^,\n]+),/gm)].map((match) => [match[1], match[2].trim()]),
   );
-  const flags = [...source.matchAll(/fs\.(?:Bool|Int|String)\("([^"]+)",\s*cfg\.(\w+),/g)].map(
+  // Secret flags use a separate registration helper so the CLI never prints
+  // a preloaded secret as a default. They still belong in the reference.
+  const flags = [...source.matchAll(/(?:fs\.(?:Bool|Int|String)\(|secretStringFlag\(fs,\s*)"([^"]+)",\s*cfg\.(\w+),/g)].map(
     (match) => ({ name: match[1], field: match[2] }),
   );
+  const envByFlag = new Map([...source.matchAll(/resolve\w+WithFlag\(fs,\s*"([^"]+)",\s*"(OWLMAIL_\w+)"/g)]
+    .map(([, name, key]) => [name, key]));
+  // These settings have custom resolvers instead of the usual (flag, env) pair.
+  envByFlag.set("smtp-max-concurrency", "OWLMAIL_SMTP_MAX_CONCURRENCY");
+  envByFlag.set("smtp-max-recipients", "OWLMAIL_SMTP_MAX_RECIPIENTS");
+  envByFlag.set("outgoing-tls-mode", "OWLMAIL_OUTGOING_TLS_MODE");
+  envByFlag.set("outgoing-secure", "OWLMAIL_OUTGOING_SECURE");
+  envByFlag.set("log-level", "OWLMAIL_LOG_LEVEL");
+  const aliases = [...source.matchAll(/"(MAILDEV_\w+)":\s*"(OWLMAIL_\w+)"/g)];
   const environment = [
     ...new Set([...source.matchAll(/\b(?:OWLMAIL|MAILDEV)_[A-Z0-9_]+\b/g)].map((match) => match[0])),
   ].sort();
@@ -230,16 +257,23 @@ function extractConfigContract() {
     flags: flags.map((flag) => {
       assert.ok(defaults.has(flag.field), `missing default for config field ${flag.field}`);
       const value = resolveLiteral(defaults.get(flag.field));
-      return { ...flag, defaultValue: value === "" ? "-" : value };
+      const key = envByFlag.get(flag.name);
+      assert.ok(key && environment.includes(key), `check environment mapping for -${flag.name}`);
+      const keys = [key, ...aliases.filter(([, , target]) => target === key).map(([, alias]) => alias)];
+      if (flag.name === "log-level") keys.push("MAILDEV_VERBOSE", "MAILDEV_SILENT");
+      return { ...flag, defaultValue: value === "" ? "-" : value, keys: keys.sort() };
     }),
   };
 }
 
-function configRows(markdown) {
+function configRows(markdown, file) {
   const rows = new Map();
   for (const line of markdown.split(/\r?\n/)) {
     const match = line.match(/^\|\s*`-([^`]+)`\s*\|\s*([^|]*)\|\s*([^|]*)\|/);
-    if (match) rows.set(match[1], { environment: match[2].trim(), defaultValue: match[3].trim() });
+    if (!match) continue;
+    assert.ok(!rows.has(match[1]), `${file} repeats -${match[1]}`);
+    const keys = match[2].match(/\b(?:OWLMAIL|MAILDEV)_\w+\b/g) || [];
+    rows.set(match[1], { keys: keys.sort(), defaultValue: match[3].trim() });
   }
   return rows;
 }
@@ -321,33 +355,255 @@ test("Markdown has balanced fences and valid local links", () => {
   assert.deepEqual(failures, []);
 });
 
+test("README and setup guides contain parseable JSON and YAML examples", () => {
+  const files = [...translatedReadmes, "docs/en/Webhook-Forwarding.md", "docs/zh-CN/Webhook-Forwarding.md"];
+  for (const locale of readmeLocales.values()) {
+    files.push(`docs/${locale}/Configuration-Reference.md`, `docs/${locale}/Operations.md`);
+  }
+  for (const file of files) {
+    const markdown = fs.readFileSync(path.join(root, file), "utf8");
+    for (const [index, block] of fencedBlocks(markdown, ["json", "yaml", "yml"]).entries()) {
+      const parser = block.language === "json" ? JSON : Bun.YAML;
+      assert.doesNotThrow(() => parser.parse(block.body), `${file} example ${index + 1} is invalid ${block.language}`);
+    }
+  }
+});
+
+test("Operations guides retain the local mailbox settings and a private Compose example", () => {
+  for (const [file, locale] of readmeLocales) {
+    const guide = `docs/${locale}/Operations.md`;
+    const source = fs.readFileSync(path.join(root, guide), "utf8");
+    const yaml = fencedBlocks(source, ["yaml", "yml"]);
+    const settings = yaml.find(({ body }) => /^mail-retention-days:/m.test(body));
+    assert.ok(settings, `${guide} lacks a local mailbox example`);
+    const config = Bun.YAML.parse(settings.body);
+    assert.equal(config.smtp, 1025);
+    assert.equal(config.web, 1080);
+    assert.equal(config["mail-directory"], "./mail");
+    assert.equal(config["mail-retention-days"], 7);
+    if (locale !== "en" && locale !== "zh-CN") continue;
+
+    const equivalent = fencedBlocks(source, ["json"]).find(({ body }) => body.includes('"mail-retention-days"'));
+    assert.ok(equivalent, `${guide} lacks equivalent JSON settings`);
+    assert.deepEqual(JSON.parse(equivalent.body), config, `${guide} YAML and JSON differ`);
+    const compose = yaml.find(({ body }) => body.includes("owlmail-data:/app/mail") && body.includes("healthcheck:"));
+    assert.ok(compose, `${guide} lacks the persistent Compose example`);
+    const project = Bun.YAML.parse(compose.body);
+    const { owlmail } = project.services;
+    assert.equal(owlmail.image, `ghcr.io/soulteary/owlmail:${currentVersion}`);
+    assert.deepEqual(owlmail.ports, ["127.0.0.1:1025:1025", "127.0.0.1:1080:1080"]);
+    assert.ok(owlmail.volumes.includes("owlmail-data:/app/mail") && Object.hasOwn(project.volumes, "owlmail-data"));
+    assert.deepEqual(owlmail.healthcheck.test, ["CMD", "/app/owlmail", "healthcheck", "--ready", "--container"]);
+    const readme = fs.readFileSync(path.join(root, file), "utf8");
+    const probe = shellCommands(readme).find((line) => line.startsWith("curl ") && line.endsWith("/readyz"));
+    assert.ok(probe && shellCommands(source).includes(probe), `${guide} lacks the host readiness check`);
+  }
+});
+
+test("All README translations share runnable commands and a local SMTP quick start", () => {
+  const english = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  const examples = (source) => fencedBlocks(source, ["bash", "shell", "sh"])
+    .map(({ body }) => body.replace(/\r\n/g, "\n").trim());
+  const englishExamples = examples(english);
+  for (const file of translatedReadmes) {
+    const markdown = fs.readFileSync(path.join(root, file), "utf8");
+    assert.deepEqual(examples(markdown), englishExamples, `${file} shell examples differ from README.md`);
+    const quickStart = linkedReadmeSection(file, "docker run ");
+    assert.equal(quickStart, markdown.split(/^## /m)[1], `${file} should open with the quick start`);
+    linkedReadmeSection(file, "-mcp-extra-tools");
+    const commands = shellCommands(quickStart);
+    const explanation = withoutFencedCode(quickStart).text;
+    for (const expected of ["Hello OwlMail", "developer@example.test", "Your test code is 123456."]) {
+      assert.ok(commands.some((line) => line.includes(expected)) && explanation.includes(expected),
+        `${file} must show the expected message in both the SMTP example and the inbox instructions: ${expected}`);
+    }
+    const docker = commands.find((line) => line.startsWith("docker run "));
+    const ready = commands.find((line) => line.startsWith("curl ") && line.includes("/readyz"));
+    const smtp = commands.find((line) => line.startsWith("curl ") && line.includes("smtp://"));
+    assert.ok(docker && ready && smtp, `${file} must start, check readiness, and send mail`);
+    assert.ok(commands.indexOf(docker) < commands.indexOf(ready) && commands.indexOf(ready) < commands.indexOf(smtp),
+      `${file} must wait for readiness before delivery`);
+    assert.ok(docker.endsWith(`ghcr.io/soulteary/owlmail:${currentVersion}`), `${file} uses the wrong image`);
+    for (const port of [1025, 1080]) {
+      assert.ok(docker.includes(`-p 127.0.0.1:${port}:${port} `), `${file} does not map ${port} to loopback`);
+    }
+    for (const curl of [ready, smtp]) {
+      assert.match(curl, /--max-time\s+[1-9]\d*\b/, `${file} needs a bounded curl request`);
+      assert.match(curl, /--noproxy\s+['"]\*['"]/, `${file} local curl must bypass proxies`);
+    }
+    // The published port can accept a connection before HTTP is ready.
+    // Retry the GET on an empty reply, never replay an SMTP submission.
+    assert.match(ready, /--retry\s+[1-9]\d*\b/, `${file} must retry a starting local server`);
+    assert.match(ready, /--retry-all-errors\b/, `${file} must handle an empty readiness response`);
+    assert.doesNotMatch(smtp, /--retry\b/, `${file} must not repeat an SMTP delivery`);
+    assert.ok(ready.includes("--fail ") && ready.endsWith("http://127.0.0.1:1080/readyz"),
+      `${file} must check local HTTP readiness`);
+    for (const option of ["--url smtp://127.0.0.1:1025", "--mail-from sender@example.test",
+      "--mail-rcpt developer@example.test", "--crlf", "--upload-file -"]) {
+      assert.ok(` ${smtp} `.includes(` ${option} `), `${file} SMTP example lacks ${option}`);
+    }
+  }
+});
+
+// Locate a task by its example rather than by translated heading text.
+function linkedReadmeSection(file, marker) {
+  const markdown = fs.readFileSync(path.join(root, file), "utf8");
+  const [intro, ...sections] = markdown.split(/^## /m);
+  const section = sections.find((body) => body.includes(marker));
+  assert.ok(section, `${file} lacks a section with ${marker}`);
+  const [anchor] = githubHeadingAnchors(`## ${section.split("\n")[0]}`);
+  assert.ok(localDestinations(intro).map(decodeURIComponent).includes(`#${anchor}`),
+    `${file} should link to #${anchor} from the top`);
+  return section;
+}
+
+test("README CI commands run the scoped examples from the integration guide", () => {
+  for (const [file, locale] of readmeLocales) {
+    const section = linkedReadmeSection(file, "X-OwlMail-Run-ID");
+    const exampleFile = locale === "zh-CN" ? "README.zh-CN.md" : "README.md";
+    const guide = fs.readFileSync(path.join(root, "examples/testing", exampleFile), "utf8");
+    const block = fencedBlocks(guide, ["bash", "sh"]).find(({ body }) => body.includes("TestRunCheck"));
+    assert.ok(block, `examples/testing/${exampleFile} lacks the scoped Go test`);
+    const examples = block.body.trim().split(/\r?\n/);
+    assert.equal(examples.length, 3, "expected the JavaScript, Python and Go run checks");
+    assert.deepEqual(shellCommands(section), examples, `${file} differs from the runnable examples`);
+    const links = localPaths(section);
+    for (const target of ["javascript/run-check.mjs", "python/run_check.py", "go/", `mcp/${exampleFile}`]) {
+      assert.ok(links.has(`examples/testing/${target}`), `${file} lacks a link to ${target}`);
+    }
+  }
+});
+
+test("README versions distinguish default MCP, optional HTTP tools and gated multiuser startup", () => {
+  // Default tools use inline mcp.Tool literals. Additional tools take their
+  // names from the registry passed to resolveExtraTools, not the default list.
+  const directory = path.join(root, "internal/mcpserver");
+  const source = fs.readdirSync(directory)
+    .filter((file) => file.endsWith(".go") && !file.endsWith("_test.go"))
+    .map((file) => fs.readFileSync(path.join(directory, file), "utf8")).join("\n");
+  const defaults = [...source.matchAll(/mcp\.AddTool\(\w+,\s*&mcp\.Tool\{\s*Name:\s*"(\w+)"/g)].map((m) => m[1]);
+  const registry = fs.readFileSync(path.join(directory, "extra_tools.go"), "utf8");
+  const extras = [...registry.matchAll(/^\s*"(\w+)":\s*\{/gm)].map((m) => m[1]);
+  assert.equal(defaults.length, 7, "review the documented default tool count");
+  assert.equal(extras.length, 4, "review the optional HTTP tools");
+  assert.equal(new Set([...defaults, ...extras]).size, defaults.length + extras.length);
+  for (const locale of ["en", "zh-CN"]) {
+    const guide = fs.readFileSync(path.join(root, `docs/${locale}/MCP-Reference.md`), "utf8");
+    for (const tool of defaults) assert.ok(guide.includes(`| \`${tool}\` |`), `${locale} lacks default tool ${tool}`);
+    for (const tool of extras) assert.ok(guide.includes(`### ${tool}`), `${locale} lacks optional tool ${tool}`);
+  }
+
+  // Check short local terms within one paragraph or table row. The order of
+  // the terms, headings and surrounding explanations can vary by language.
+  const terms = {
+    en:    { seven: "seven", read: "read-only", off: " off ", gate: "refuse" },
+    "zh-CN": { seven: "七", read: "只读", off: "关闭", gate: "拒绝" },
+    de:    { seven: "sieben", read: "Nur-Lese", off: "deaktiviert", gate: "verweigert" },
+    fr:    { seven: "sept", read: "lecture seule", off: "désactivé", gate: "refuse" },
+    it:    { seven: "sette", read: "sola lettura", off: "disattivato", gate: "rifiuta" },
+    ja:    { seven: "7 個", read: "読み取り専用", off: "無効", gate: "拒否" },
+    ko:    { seven: "7개", read: "읽기 전용", off: "비활성화", gate: "거부" },
+  };
+  for (const [file, locale] of readmeLocales) {
+    const { seven, read, off, gate } = terms[locale];
+    const { text } = withoutFencedCode(fs.readFileSync(path.join(root, file), "utf8"));
+    const blocks = text.split(/\n\s*\n|\n(?=[|>-])/)
+      .map((block) => block.replace(/\s+/g, " "))
+      .filter((block) => block.startsWith("|"));
+    function claim(...markers) {
+      const block = blocks.find((line) => markers.every((word) => line.includes(word)));
+      assert.ok(block, `${file} lacks a statement covering ${markers.join(", ")}`);
+      return block;
+    }
+    claim(currentVersion, "standalone");
+    claim("multiuser", gate);
+    const stable = claim(currentVersion, "MCP", off, seven, read);
+    for (const name of ["-mcp-extra-tools", ...extras]) {
+      assert.ok(!stable.includes(name), `${file} lists ${name} among the default tools`);
+    }
+    claim("stdio", seven, read);
+    claim(currentVersion, "HTTP", "-mcp-extra-tools", ...extras);
+    const section = linkedReadmeSection(file, "mcp-stdio");
+    // Only the two tool columns count. Names in an example or the version
+    // table must not hide a missing tool or a write tool in the default set.
+    const rows = [...section.matchAll(/^\|[^|]+\|([^|]*)\|([^|]*)\|[^|]*\|$/gm)];
+    const tools = (column) => rows.flatMap((row) =>
+      [...row[column].matchAll(/`(\w+)`/g)].map((match) => match[1])).sort();
+    assert.deepEqual(tools(1), [...defaults].sort(), `${file} default tools differ from the MCP server`);
+    assert.deepEqual(tools(2), [...extras].sort(), `${file} optional HTTP tools differ from the registry`);
+    const commands = shellCommands(section);
+    assert.ok(commands.some((cmd) => cmd.includes("-mcp-enabled") && cmd.includes("-web-user") &&
+      cmd.includes("OWLMAIL_WEB_PASSWORD")), `${file} lacks an authenticated HTTP example`);
+  }
+});
+
+test("README local MCP examples reuse an isolated mailbox and match the Agent guides", () => {
+  const command = shellCommands(linkedReadmeSection("README.md", "mcp-stdio"))
+    .find((line) => line.includes("-mcp-enabled"));
+  assert.ok(command && command.includes('OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}"'));
+  assert.doesNotMatch(command, /\s-web-password\b/);
+  for (const pair of ["-ip 127.0.0.1", "-web-ip 127.0.0.1", "-mail-directory ./mail"]) {
+    assert.ok(` ${command} `.includes(` ${pair} `), `MCP example lacks ${pair}`);
+  }
+  for (const file of translatedReadmes) {
+    const section = linkedReadmeSection(file, "mcp-stdio");
+    assert.ok(shellCommands(section).includes(command), file);
+    const prose = withoutFencedCode(section).text;
+    for (const marker of ["Docker", "./mail", "Hello OwlMail"]) {
+      assert.ok(prose.includes(marker), `${file} must explain the local mailbox switch (${marker})`);
+    }
+  }
+  for (const locale of ["en", "zh-CN"]) {
+    const guide = (file) => shellCommands(fs.readFileSync(path.join(root, "docs", locale, file), "utf8"));
+    assert.ok(guide("AI-Agent-Testing.md").includes(command), `${locale} HTTP command differs from README`);
+    assert.ok(guide("MCP-Reference.md").some((line) => line.startsWith(command + " -mcp-extra-tools ")));
+  }
+  for (const [file, pattern] of [[".gitignore", "/mail/"], [".dockerignore", "mail/"]]) {
+    assert.ok(fs.readFileSync(path.join(root, file), "utf8").split(/\r?\n/).includes(pattern),
+      `${file} must exclude the local example mailbox`);
+  }
+});
+
+test("README source builds work without cloning over an existing checkout", () => {
+  for (const file of translatedReadmes) {
+    const section = linkedReadmeSection(file, "go build -o owlmail");
+    const blocks = fencedBlocks(section, ["bash"]).map(({ body }) => body.trim());
+    const build = blocks.find((cmd) => cmd.startsWith("go build -o owlmail ./cmd/owlmail"));
+    assert.ok(build && !build.includes("git clone"), `${file} must separate building from cloning`);
+    assert.ok(section.includes('go version -m "$(command -v owlmail)"'), `${file} lacks the installed module check`);
+    assert.ok(section.includes("./owlmail -h") && section.includes("-mcp-extra-tools"),
+      `${file} must explain how to check the build for optional tools`);
+  }
+});
+
 test("README configuration references match flags, defaults, and environment aliases", () => {
   const contract = extractConfigContract();
   assert.ok(contract.flags.length > 0, "no configuration flags found");
 
-  for (const readme of translatedReadmes) {
-    let markdown = fs.readFileSync(path.join(root, readme), "utf8");
-    const reference = configurationReferences.get(readme);
-    if (reference) {
-      assert.ok(markdown.includes(`](${reference})`), `${readme} does not link its configuration reference`);
-      const locale = path.dirname(reference);
-      const index = fs.readFileSync(path.join(root, locale, "README.md"), "utf8");
-      assert.ok(index.includes("Configuration-Reference.md"), `${locale} does not index its configuration reference`);
-      markdown = fs.readFileSync(path.join(root, reference), "utf8");
+  const directory = localPaths(fs.readFileSync(path.join(root, "docs/README.md"), "utf8"));
+  for (const [readme, locale] of readmeLocales) {
+    const reference = `docs/${locale}/Configuration-Reference.md`;
+    const homepage = fs.readFileSync(path.join(root, readme), "utf8");
+    assert.ok(localPaths(homepage).has(reference), `${readme} lacks its configuration reference`);
+    assert.equal(configRows(homepage, readme).size, 0, `move flag tables from ${readme} to ${reference}`);
+    const index = fs.readFileSync(path.join(root, "docs", locale, "README.md"), "utf8");
+    assert.ok(localPaths(index).has("Configuration-Reference.md"), `${locale} does not index its configuration reference`);
+    for (const guide of ["README", "Configuration-Reference", "Operations", "Sendmail", "Comparison-and-Migration"]) {
+      const target = `${locale}/${guide}.md`;
+      assert.ok(directory.has(target), `docs/README.md must link to ${target}`);
     }
-    const rows = configRows(markdown);
-
+    const markdown = fs.readFileSync(path.join(root, reference), "utf8");
+    const rows = configRows(markdown, reference);
     for (const flag of contract.flags) {
-      assert.ok(rows.has(flag.name), `${readme} is missing -${flag.name}`);
-      assert.equal(
-        rows.get(flag.name).defaultValue,
-        flag.defaultValue,
-        `${readme} has the wrong default for -${flag.name}`,
-      );
+      const row = rows.get(flag.name);
+      assert.ok(row, `${reference} is missing -${flag.name}`);
+      assert.equal(row.defaultValue, flag.defaultValue, `${reference} has the wrong default for -${flag.name}`);
+      assert.deepEqual(row.keys, flag.keys, `${reference} has the wrong environment names for -${flag.name}`);
     }
-
+    assert.equal(rows.size, contract.flags.length, `${reference} includes unknown flags`);
+    // Environment-only options such as OWLMAIL_WEB_EXTERNAL_SCHEME live outside the table.
     const missingEnvironment = contract.environment.filter((name) => !markdown.includes(`\`${name}\``));
-    assert.deepEqual(missingEnvironment, [], `${readme} is missing environment variables`);
+    assert.deepEqual(missingEnvironment, [], `${reference} is missing environment variables`);
   }
 });
 
@@ -377,26 +633,16 @@ test("sendmail CLI documentation covers every locale and its stable contract", (
     }
   }
 
-  for (const readme of translatedReadmes) {
+  for (const [readme, locale] of readmeLocales) {
     const markdown = fs.readFileSync(path.join(root, readme), "utf8");
-    assert.ok(markdown.includes("Sendmail.md"), `${readme} does not link the sendmail guide`);
+    assert.ok(localPaths(markdown).has(`docs/${locale}/Sendmail.md`), `${readme} does not link the sendmail guide`);
   }
 });
 
 test("security-sensitive SMTP authentication modes remain explicit", () => {
-  const smtpWarnings = new Map([
-    ["README.md", "NO AUTH"],
-    ["README.zh-CN.md", "NO AUTH"],
-    ["README.de.md", "NO AUTH"],
-    ["README.fr.md", "NO AUTH"],
-    ["README.it.md", "NO AUTH"],
-    ["README.ja.md", "NO AUTH"],
-    ["README.ko.md", "NO AUTH"],
-  ]);
-
-  for (const [readme, warning] of smtpWarnings) {
+  for (const readme of translatedReadmes) {
     const markdown = fs.readFileSync(path.join(root, readme), "utf8");
-    assert.ok(markdown.includes(warning), `${readme} obscures the SMTP authentication modes`);
+    assert.ok(markdown.includes("NO AUTH"), `${readme} obscures the SMTP authentication modes`);
   }
 
   const references = [
@@ -478,65 +724,161 @@ test("OpenAPI contract is linked from every translated README", () => {
   }
 });
 
-test(`four-way comparison stays source-pinned and reflects the ${currentVersion} contract`, () => {
-  for (const document of [
-    "docs/en/Comparison-and-Migration.md",
-    "docs/zh-CN/Comparison-and-Migration.md",
-  ]) {
+const comparisonBaselines = JSON.parse(fs.readFileSync(path.join(root, "docs/comparison-baselines.json"), "utf8"));
+
+test("comparison baselines identify releases and separately dated source snapshots", () => {
+  assert.deepEqual(comparisonBaselines.map((item) => item.project), ["OwlMail", "MailDev", "MailCatcher", "Mailpit"]);
+  const [owl, maildev] = comparisonBaselines;
+  // Preserve the actual paired release until both tagged artifacts are tested together.
+  assert.equal(owl.version, "0.15.6");
+  assert.equal(owl.sha, "2701dd8c19bf2771d33e14cdb8fc15f62b465beb");
+  assert.equal(owl.release, `${owl.source}/releases/tag/v${owl.version}`);
+  assert.equal(maildev.release, `${maildev.source}/releases/tag/maildev%40${maildev.version}`);
+  assert.match(maildev.postReleaseFix, /^[a-f0-9]{40}$/);
+  assert.notEqual(maildev.postReleaseFix, maildev.sha);
+  for (const { project, source, sha, version, reviewed } of comparisonBaselines) {
+    assert.match(source, /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
+    assert.ok(source.endsWith(`/${project.toLowerCase()}`));
+    assert.match(sha, /^[a-f0-9]{40}$/);
+    assert.match(version, /\d+\.\d+\.\d+/);
+    assert.equal(new Date(reviewed).toISOString().slice(0, 10), reviewed);
+  }
+});
+
+test("all comparison guides cite the same project versions, commits and review dates", () => {
+  const [owl, maildev] = comparisonBaselines;
+  const navigation = localDestinations(fs.readFileSync(path.join(root, "docs/README.md"), "utf8"));
+  const pins = comparisonBaselines.map(({ project, version, source, sha, reviewed }) =>
+    `- [${project} ${version}](${source}/tree/${sha}) · ${reviewed}`,
+  );
+  for (const locale of ["en", "zh-CN", "de", "fr", "it", "ja", "ko"]) {
+    const document = `docs/${locale}/Comparison-and-Migration.md`;
     const markdown = fs.readFileSync(path.join(root, document), "utf8");
+    assert.ok(navigation.includes(`./${locale}/Comparison-and-Migration.md`), `missing navigation to ${document}`);
+    assert.ok(markdown.includes(pins.join("\n")), `${document} does not match the comparison manifest`);
+    // A correct summary cannot compensate for a source link pointing to a moving branch.
+    for (const [, source, revision] of markdown.matchAll(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/blob\/([^/]+)\//g)) {
+      const project = comparisonBaselines.find((item) => item.source === source);
+      if (project) assert.equal(revision, project.sha, `${document} has a stale ${project.project} citation`);
+    }
+    assert.match(markdown, /\b16(?:\s|組|개)/u, `${document} lacks the route count`);
     for (const marker of [
       "OwlMail × MailDev × MailCatcher × Mailpit",
-      "2026-09-03",
-      "8d3445dd5a4c5c14f8d73b2841d38efcbb7e2c7f",
-      currentVersion,
-      "9d4141f42b0acedfa544a306f96a5373ded8c8a3",
-      "43e488e2a5692532c131a87d5bd16a973ee8db56",
-      "0bbbb233db56b185035ec3d1730228506dbb8f04",
-      "0.11.1",
-      "v1.31.1",
-      "MCP",
-      "MailCatcher",
-      "Mailpit",
-      "--allowed-hosts",
-      "Prometheus",
-      "SQLite",
+      "../../tests/compat/maildev/README.md",
+      "../comparison-baselines.json", owl.release, maildev.release, `${maildev.source}/commit/${maildev.postReleaseFix}`,
+      "Streamable HTTP", "stdio", "wait_for_email", "X-OwlMail-Run-ID", "multiuser",
+      "-maildev-rest-compat", "Socket.IO", "WebSocket", "deny", "allow",
+    ]) {
+      assert.ok(markdown.includes(marker), `${document} is missing ${marker}`);
+    }
+    assert.doesNotMatch(markdown, /v0\.6\.0|OwlMail 0\.10\.0|3\.0\.0-rc\.3|remains based on 0\.11\.1/);
+    if (locale !== "en" && locale !== "zh-CN") {
+      assert.match(markdown, /tests\/compat\/maildev\/README\.md\).*\b6(?:\s|개).*\b10(?:\s|개)/u,
+        `${document} lacks the paired results`);
+      for (const language of ["en", "zh-CN"]) {
+        assert.ok(localDestinations(markdown).includes(`../${language}/Comparison-and-Migration.md`));
+      }
+    }
+  }
+});
+
+const pairedDir = path.join(root, "tests/compat/maildev");
+const paired = JSON.parse(fs.readFileSync(path.join(pairedDir, "expected.json"), "utf8"));
+
+test("README migration instructions reflect the paired MailDev release checks", () => {
+  const observations = Object.values(paired.routes);
+  const matches = observations.filter(({ status }) => status === "match").length;
+  for (const file of translatedReadmes) {
+    const section = linkedReadmeSection(file, "-maildev-rest-compat");
+    for (const marker of [`MailDev ${paired.releases.MailDev}`, `OwlMail ${paired.releases.OwlMail}`,
+      "OWLMAIL_MAILDEV_REST_COMPAT=true", "GET /api/email", "GET /api/v1/emails", "/api/v1/ws"]) {
+      assert.ok(section.includes(marker), `${file} migration section lacks ${marker}`);
+    }
+    const evidence = section.split("\n").find((line) => line.includes("](tests/compat/maildev/README.md)"));
+    assert.ok(evidence, `${file} must link to the paired observations`);
+    assert.deepEqual(evidence.match(/\b\d+\b/g)?.map(Number),
+      [observations.length, matches, observations.length - matches], `${file} has stale route counts`);
+    assert.ok(shellCommands(section).some((cmd) => cmd.startsWith("curl ") &&
+      cmd.endsWith("http://127.0.0.1:1080/api/healthz")), `${file} must check the compatibility endpoint`);
+  }
+});
+
+test("MailDev release observations cover all facade routes and both SMTP rules", () => {
+  const [owl, maildev] = comparisonBaselines;
+  assert.deepEqual(paired.releases, { OwlMail: owl.version, MailDev: maildev.version });
+  const lock = JSON.parse(fs.readFileSync(path.join(pairedDir, "package-lock.json"), "utf8"));
+  assert.equal(lock.packages["node_modules/maildev"].version, maildev.version);
+  const readme = fs.readFileSync(path.join(pairedDir, "README.md"), "utf8");
+  assert.ok(readme.includes(`commit=${owl.sha}`));
+  const rows = [...readme.matchAll(/^\| `([^`]+ \/api\/[^`]+)` \| (match|known_difference) \|/gm)];
+  assert.deepEqual(rows.map((row) => row[1]).sort(), Object.keys(paired.routes).sort());
+  assert.equal(rows.filter((row) => row[2] === "match").length, 6);
+  for (const [, route, result] of rows) {
+    assert.equal(paired.routes[route].status, result, `${route} result differs from reviewed observations`);
+  }
+  assert.deepEqual(paired.disabled, Object.fromEntries(rows.map(([, route]) => [route, 404])));
+  assert.deepEqual(Object.keys(paired.rules).sort(), ["allow_then_deny", "unmatched_allow"]);
+  for (const [name, rule] of Object.entries(paired.rules)) {
+    assert.equal(rule.status, "known_difference");
+    assert.notEqual(rule.control, rule.target);
+    const deliversTarget = name === "allow_then_deny" ? "OwlMail" : "MailDev";
+    for (const product of ["MailDev", "OwlMail"]) {
+      const delivered = rule[product].flat();
+      assert.ok(delivered.includes(rule.control), `${name} lacks a ${product} control`);
+      assert.equal(delivered.includes(rule.target), product === deliversTarget);
+    }
+  }
+});
+
+test(`four-way comparison reflects the ${currentVersion} contract and paired release observations`, () => {
+  const routes = extractAPIRoutes();
+  const facade = routes.filter((route) => route.includes(" /api/") && !route.includes(" /api/v1/"));
+  assert.equal(facade.length, 16, "review the MailDev compatibility route list");
+  assert.deepEqual(Object.keys(paired.routes).sort(), facade);
+  let englishMappings;
+  for (const locale of ["en", "zh-CN"]) {
+    const document = `docs/${locale}/Comparison-and-Migration.md`;
+    const markdown = fs.readFileSync(path.join(root, document), "utf8");
+    const chinese = locale === "zh-CN";
+    for (const marker of [
+      "--allowed-hosts", "Prometheus", "SQLite", "maildev_delete_email", "maildev_get_attachment",
+      "/api/v1/emails/wait", "/api/v1/emails/:id/check", "/api/v1/test-runs/:runID/emails",
+      "allow *", "deny *@example.test", "other@example.test", "MAILDEV_INCOMING_CERT", "MAILDEV_INCOMING_KEY",
+      chinese ? "没有 Mailpit 兼容层" : "There is no Mailpit facade",
+      "../../tests/compat/maildev/expected.json",
+      chinese ? "静态路由覆盖" : "Static route coverage",
+      chinese ? "6 组样本一致，10 组存在差异" : "6 matched, 10 differed",
+      chinese ? "不会访问链接" : "without fetching the URLs",
     ]) {
       assert.ok(markdown.includes(marker), `${document} is missing ${marker}`);
     }
 
-    // Both comparison tables must carry every reviewed project as its own
-    // column. Prose about a project plus a table that still omits it reads as
-    // coverage while the grid a reader actually scans stays four projects wide.
-    //
-    // The assertion counts five-column tables rather than requiring that every
-    // table in the file be one. A three-column table added later for an
-    // unrelated purpose is not a regression in this guide's coverage, and
-    // failing on it would report "the comparison tables are missing a project"
-    // about a table that is not a comparison table.
-    const comparisonTables = markdown
-      .split("\n")
-      .filter((line) => /^\|(?:-{3}\|)+$/.test(line))
-      .filter((line) => line === "|---|---|---|---|---|");
-    assert.equal(
-      comparisonTables.length,
-      2,
-      `${document} does not hold exactly two five-column comparison tables`,
-    );
+    // Check project names and versions in the headers, not just the column count.
+    const headers = [...markdown.matchAll(/^\|(.+)\|\n\|---\|---\|---\|---\|---\|$/gm)]
+      .map((match) => match[1].split("|").slice(1).map((cell) => cell.trim()));
+    assert.deepEqual(headers, [
+      comparisonBaselines.map(({ project, version }) => `${project} ${version}`),
+      ["MailDev", "OwlMail", "MailCatcher", "Mailpit"],
+    ], `${document} needs both four-project tables`);
 
-    // OwlMail implements none of Mailpit's routes. The guide has to say so,
-    // because a reader who sees Mailpit beside the two facaded projects will
-    // otherwise assume a third facade exists.
-    // Keyed off the document path rather than accepting either language's
-    // wording for both files: an `||` over the two strings is satisfied by the
-    // Chinese sentence appearing in the English file, which is exactly the
-    // en/zh drift this assertion exists to catch.
-    const expectedFacadeDisclaimer = document.includes("/zh-CN/")
-      ? "没有 Mailpit facade"
-      : "There is no Mailpit facade";
-    assert.ok(
-      markdown.includes(expectedFacadeDisclaimer),
-      `${document} does not rule out a Mailpit compatibility facade`,
-    );
+    const mappings = [...markdown.matchAll(/^\| `([^`]+ \/api\/[^`]+)` \| `([^`]+ \/api\/v1\/[^`]+)` \| ([^|]+) \|/gm)];
+    assert.deepEqual(mappings.map((match) => match[1]).sort(), facade, `${document} has stale facade routes`);
+    const pairs = mappings.map((match) => match.slice(1, 3));
+    if (chinese) assert.deepEqual(pairs, englishMappings, "translated migration routes differ");
+    else englishMappings = pairs;
+    const outcomes = chinese
+      ? { match: "一致", known_difference: "已知差异" }
+      : { match: "Match", known_difference: "Known difference" };
+    for (const [, method, native, result] of mappings) {
+      assert.ok(routes.includes(native), `${document} references missing route ${native}`);
+      assert.equal(result, outcomes[paired.routes[method].status], `${document} has stale results for ${method}`);
+    }
+    const dockerRuns = shellCommands(markdown).filter((command) => command.startsWith("docker run "));
+    assert.equal(dockerRuns.length, 1);
+    assertPrivateDockerPorts(dockerRuns[0], document);
+    assert.ok(dockerRuns[0].includes("OWLMAIL_MAILDEV_REST_COMPAT=true"));
+    assert.ok(dockerRuns[0].endsWith(`ghcr.io/soulteary/owlmail:${paired.releases.OwlMail}`));
+    assert.ok(markdown.includes(currentVersion) && markdown.includes("mark_email_read"));
     assert.ok(!markdown.includes("| MCP server | Current MailDev provides one | No |"));
     assert.ok(!markdown.includes("| MCP 服务 | 当前 MailDev 提供 | 不提供 |"));
     assert.ok(!markdown.includes("with five closed-world"));
@@ -558,16 +900,6 @@ test(`four-way comparison stays source-pinned and reflects the ${currentVersion}
       assert.ok(!markdown.includes(obsolete), `${document} retains obsolete 0.6.0 claim ${obsolete}`);
     }
     assert.ok(markdown.includes("<base-pathname>/mcp"));
-  }
-
-  for (const locale of ["de", "fr", "it", "ja", "ko"]) {
-    const stub = fs.readFileSync(
-      path.join(root, `docs/${locale}/Comparison-and-Migration.md`),
-      "utf8",
-    );
-    assert.ok(stub.includes(currentVersion), `${locale} comparison does not identify the stable release`);
-    assert.ok(stub.includes("stdio"), `${locale} comparison does not identify both MCP transports`);
-    assert.ok(!stub.includes("v0.6.0"), `${locale} comparison still presents MCP as a post-0.6.0 main-only feature`);
   }
 });
 
@@ -635,21 +967,16 @@ test(`${currentVersion} release documentation and workflow stay connected`, () =
     assert.ok(markdown.includes(previousReleaseNote), `${navigation} skips the previous release`);
   }
 
-  const comparison = fs.readFileSync(path.join(root, "docs/en/Comparison-and-Migration.md"), "utf8");
-  const releaseBaseline = comparison.match(
-    /OwlMail: 0\.10\.0 release baseline at\s+([0-9a-f]{40})/,
-  );
-  assert.ok(releaseBaseline, "comparison guide does not identify the reviewed source baseline");
-  const releaseBaselineImage = `sha-${releaseBaseline[1].slice(0, 7)}`;
-
-  for (const readme of translatedReadmes) {
+  for (const [readme, locale] of readmeLocales) {
     const markdown = fs.readFileSync(path.join(root, readme), "utf8");
     assert.ok(markdown.includes(`ghcr.io/soulteary/owlmail:${currentVersion}`), `${readme} does not pin the release image`);
-    if (configurationReferences.has(readme)) {
-      assert.ok(markdown.includes("Comparison-and-Migration.md"), `${readme} does not link the source-pinned comparison`);
-    } else {
-      assert.ok(markdown.includes(`ghcr.io/soulteary/owlmail:${releaseBaselineImage}`), `${readme} does not use the reviewed source baseline image`);
-    }
+    const links = localPaths(markdown);
+    const releaseNotes = [...links].map((file) => path.basename(file)).filter((file) => file.startsWith("Release-"));
+    assert.deepEqual(new Set(releaseNotes), new Set([currentReleaseNote, previousReleaseNote]),
+      `${readme} must point to the current and previous complete releases`);
+    assert.ok(links.has(`docs/${locale}/Comparison-and-Migration.md`), `${readme} lacks its comparison link`);
+    // Release images use version tags. A checkout SHA does not prove a registry tag exists.
+    assert.doesNotMatch(markdown, /ghcr\.io\/soulteary\/owlmail:sha-[a-f0-9]+/, `${readme} uses a source SHA as a release image`);
     assert.ok(markdown.includes(currentReleaseNote), `${readme} does not link the release notes`);
     assert.ok(markdown.includes("`/webhooks`"), `${readme} does not document the webhook configurator`);
     assert.ok(markdown.includes("Bun"), `${readme} does not distinguish the Bun build tool from runtime requirements`);
@@ -797,10 +1124,17 @@ test("integration and AI-first guides are complete, bilingual, and runnable", ()
     }
   }
 
-  for (const readme of translatedReadmes) {
+  for (const [readme, locale] of readmeLocales) {
     const markdown = fs.readFileSync(path.join(root, readme), "utf8");
-    for (const marker of ["Integration-Testing.md", "MCP-Reference.md", "Security-Model.md"]) {
-      assert.ok(markdown.includes(marker), `${readme} does not link ${marker}`);
+    const links = localPaths(markdown);
+    const guides = ["API-Reference", "Integration-Testing", "MCP-Reference", "Security-Model",
+      "CI-Quickstart", "AI-Agent-Testing", "Delivery-Waits-and-Test-Runs", "Webhook-Forwarding", "Operations"];
+    const guideLocale = locale === "zh-CN" ? "zh-CN" : "en";
+    assert.ok(links.has(`docs/${locale}/README.md`), `${readme} lacks its language index`);
+    assert.ok(links.has(`docs/${locale}/Operations.md`), `${readme} lacks local setup instructions`);
+    for (const name of guides) {
+      const guide = `docs/${guideLocale}/${name}.md`;
+      assert.ok(links.has(guide), `${readme} does not link ${guide}`);
     }
   }
 
@@ -848,7 +1182,7 @@ test("release verification uses the current minor image alias", () => {
   const minorAlias = currentVersion.split(".").slice(0, 2).join(".");
   for (const file of [
     "docs/en/Releasing.md", "docs/zh-CN/Releasing.md",
-    ...translatedReadmes.filter((file) => !["README.md", "README.zh-CN.md"].includes(file)),
+    ...translatedReadmes,
   ]) {
     const source = fs.readFileSync(path.join(root, file), "utf8");
     assert.ok(source.includes(`\`${minorAlias}\``), `${file} is missing the current minor image alias`);
@@ -936,9 +1270,12 @@ test("release history and generated reports avoid stale documentation", () => {
   );
   assert.equal(releaseVersions[0], currentVersion, "current release is not first in CHANGELOG.md");
   for (const locale of ["en", "zh-CN"]) {
+    const index = fs.readFileSync(path.join(root, "docs", locale, "README.md"), "utf8");
+    const links = localPaths(index);
     for (const version of releaseVersions.filter((version) => version !== "0.4.0")) {
       const release = `docs/${locale}/Release-${version}.md`;
       assert.ok(fs.existsSync(path.join(root, release)), `missing ${release}`);
+      assert.ok(links.has(path.basename(release)), `${release} is missing from the release history`);
     }
   }
 
@@ -976,11 +1313,19 @@ test(`${currentVersion} examples are pinned, private by default, persistent, and
   for (const readme of translatedReadmes) {
     const markdown = fs.readFileSync(path.join(root, readme), "utf8");
     const commands = shellCommands(markdown);
+    // Optional tool configuration belongs in the linked MCP guide. The
+    // copyable commands and configuration snippets here target normal builds.
+    for (const { body } of fencedBlocks(markdown)) {
+      assert.doesNotMatch(body, /\bmcp-extra-tools\b|\bOWLMAIL_MCP_EXTRA_TOOLS\b/,
+        `${readme} enables optional MCP tools in an example`);
+      assert.doesNotMatch(body, /\b(?:mode|OWLMAIL_MODE)[\s:=]+["']?multiuser\b/,
+        `${readme} tries to launch the gated multiuser mode`);
+    }
     const clones = commands.filter((command) => command.startsWith("git clone "));
     assert.ok(clones.length > 0, `${readme} has no source clone command`);
     for (const clone of clones) {
       const branch = clone.match(/(?:^|\s)--branch\s+(\S+)/)?.[1];
-      assert.ok(branch === currentTag || (configurationReferences.has(readme) && branch === "main"),
+      assert.ok(branch === currentTag || branch === "main",
         `${readme} does not identify the source version`);
       assert.match(clone, /(?:^|\s)--depth\s+1(?:\s|$)/, `${readme} does not use a shallow clone`);
     }
@@ -1002,13 +1347,11 @@ test(`${currentVersion} examples are pinned, private by default, persistent, and
       assertPrivateDockerPorts(command, `${readme} docker run #${index + 1}`);
       const volume = command.match(/(?:^|\s)-v\s+([^\s:]+):\/app\/mail(?:\s|$)/)?.[1];
       assert.ok(volume, `${readme} docker run #${index + 1} omits mailbox persistence`);
-      if (configurationReferences.has(readme)) {
-        assert.ok(!volumes.has(volume), `${readme} examples share a writable mailbox volume`);
-        volumes.add(volume);
-        for (const match of command.matchAll(/(?:^|\s)-p\s+127\.0\.0\.1:(\d+):\d+/g)) {
-          assert.ok(!ports.has(match[1]), `${readme} examples collide on host port ${match[1]}`);
-          ports.add(match[1]);
-        }
+      assert.ok(!volumes.has(volume), `${readme} examples share a writable mailbox volume`);
+      volumes.add(volume);
+      for (const match of command.matchAll(/(?:^|\s)-p\s+127\.0\.0\.1:(\d+):\d+/g)) {
+        assert.ok(!ports.has(match[1]), `${readme} examples collide on host port ${match[1]}`);
+        ports.add(match[1]);
       }
     }
   }

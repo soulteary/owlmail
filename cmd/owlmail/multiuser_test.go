@@ -12,6 +12,11 @@ import (
 
 func multiuserComponentConfig(t *testing.T) *config.Config {
 	t.Helper()
+	return multiuserConfigForDomain(t, "example.com")
+}
+
+func multiuserConfigForDomain(t *testing.T, domain string) *config.Config {
+	t.Helper()
 	root := t.TempDir()
 	cfg := config.DefaultConfig()
 	cfg.Mode = "multiuser"
@@ -20,7 +25,7 @@ func multiuserComponentConfig(t *testing.T) *config.Config {
 	cfg.ControlDatabase = filepath.Join(root, "control.sqlite")
 	cfg.MailDir = filepath.Join(root, "mail")
 	cfg.SystemSMTPAccountsFile = filepath.Join(root, "accounts.yaml")
-	cfg.RecipientAllowedDomains = "example.com"
+	cfg.RecipientAllowedDomains = domain
 	cfg.TLSEnabled = true
 	cfg.SMTPAuthRequireTLS = true
 	cfg.SMTPSPort = 0
@@ -28,7 +33,7 @@ func multiuserComponentConfig(t *testing.T) *config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := fmt.Sprintf("version: 1\naccounts:\n  - id: gorge\n    username: gorge\n    password-hash: %s\n    namespace: main\n    enabled: true\n    allowed-domains: [example.com]\n", hash)
+	data := fmt.Sprintf("version: 1\naccounts:\n  - id: gorge\n    username: gorge\n    password-hash: %s\n    namespace: main\n    enabled: true\n    allowed-domains: [%s]\n", hash, domain)
 	if err = os.WriteFile(cfg.SystemSMTPAccountsFile, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}

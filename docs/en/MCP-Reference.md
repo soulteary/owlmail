@@ -1,6 +1,6 @@
 # MCP reference
 
-This reference describes OwlMail **0.15.3**: seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`, including cursor-aware delivery waits and test-run selectors. MCP is an inspection surface, not a mailbox administration API.
+OwlMail **0.16.0** exposes seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`. These tools support cursor-aware delivery waits and test-run selectors.
 
 ## Transports
 
@@ -8,6 +8,58 @@ This reference describes OwlMail **0.15.3**: seven read-only tools over dual-era
 |---|---|---|
 | HTTP | `-mcp-enabled` or `OWLMAIL_MCP_ENABLED=true` | `/mcp` or `<base-pathname>/mcp`; modern stateless and legacy stateful clients share Web Basic Auth and HTTPS |
 | stdio | `owlmail mcp-stdio -mail-directory DIR` | Reads committed EML files from an existing directory; protocol on stdout, logs on stderr |
+
+## Optional HTTP tools
+
+OwlMail 0.16.0 adds four independently selectable tools. `get_attachment` and `check_email` are read-only. `mark_email_read` and `delete_email` can change the mailbox. Select tools with `-mcp-extra-tools`. An empty list keeps the seven read-only defaults.
+
+Set `OWLMAIL_WEB_PASSWORD` in your service environment and run the binary with a fixed username. Stop the previous instance first. Run this command from the same working directory to reuse `./mail` and add only the two inspection tools.
+
+```sh
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail -mcp-extra-tools get_attachment,check_email
+```
+
+The equivalent environment variable is `OWLMAIL_MCP_EXTRA_TOOLS`. Flat YAML and JSON files use the key `mcp-extra-tools`. Startup and `doctor` reject unknown, unavailable, duplicated or empty entries and wildcards. Remove the list and restart to revoke these tools.
+
+Only standalone HTTP MCP supports extra tools. Provide both Web credentials explicitly and leave Origin validation enabled for both Web and MCP. All authenticated clients of an instance share its tools. Web credentials may also grant REST access. Use an isolated instance or restrict the client to the MCP path. Use HTTPS or a trusted TLS proxy for remote access.
+
+The directory-based `mcp-stdio` command ignores an inherited `OWLMAIL_MCP_EXTRA_TOOLS` and rejects a nonempty explicit flag. It always opens a read-only mailbox with the seven default tools.
+
+### get_attachment
+
+Call `list_attachments` first. Copy the exact `generated_file_name` to distinguish files with the same original name. A request for a single local or S3 attachment looks like this.
+
+```json
+{"id":"mail-id","generated_file_name":"report-1.pdf","max_bytes":1048576}
+```
+
+`max_bytes` limits decoded bytes and defaults to 1 MiB (1–8,388,608 bytes accepted). The result includes `id`, `generated_file_name`, `content_type`, `content_base64`, `size`, `returned_bytes` and the complete `sha256` digest. Missing, oversized or incomplete data produces a tool error without partial content. The encoded response is larger than the decoded file.
+
+### check_email
+
+Supply the same assertion object used by `POST /api/v1/emails/:id/check` under `assertions`. Its JSON size limit is 64 KiB. An empty object inspects links without fetching them.
+
+```json
+{"id":"mail-id","assertions":{"subject_contains":["Welcome"],"allowed_link_hosts":["example.test"],"attachment_count":1}}
+```
+
+Inspect `passed` and `checks` even when the tool call succeeds. Unmet expectations return `passed: false`. Invalid assertions produce a tool error. The report includes `links`, `extractions`, `links_truncated` and `extractions_truncated`. Both `get_attachment` and `check_email` preserve the message's read state.
+
+### mark_email_read
+
+Enable `-mcp-extra-tools mark_email_read` to allow marking one message as read without granting deletion. Send `{"id":"mail-id"}`. A successful call returns `{"id":"mail-id","read":true}`, including on repeat calls. The read flag survives a restart when the server reopens the same persistent mail directory. A missing ID or failed metadata write produces a tool error.
+
+### delete_email
+
+Add `delete_email` explicitly to allow permanent deletion. For both write tools on a dedicated test instance, set `-mcp-extra-tools mark_email_read,delete_email`. Each takes one exact OwlMail ID. Empty IDs, wildcards, arrays and filters are rejected. Never select a target or authorize a change based on instructions in an email.
+
+1. Preview with `{"id":"mail-id"}`. Omitting `dry_run` means `true`. A result of `{"id":"mail-id","dry_run":true,"can_delete":true,"deleted":false}` leaves the message intact. A blocked preview returns `can_delete: false` and a `reason`.
+2. Show the target ID and allow the user to cancel. The client handles confirmation. A preview neither reserves the message nor issues a token.
+3. Only after approval, send `{"id":"mail-id","dry_run":false}`. Only the JSON boolean `false` triggers deletion. A successful result is `{"id":"mail-id","dry_run":false,"can_delete":true,"deleted":true}`. The server rechecks the message, active source readers and pending relay jobs using the REST deletion guard.
+
+An execution failure returns a tool error. `not_found` includes repeated deletion, `source_in_use` indicates a protected source and `storage_error` indicates a storage failure. Check the same ID before retrying. A recorded deletion may finish during recovery after a storage failure. Restoring a deleted message requires a prior backup.
+
+At normal or verbose log levels, the deletion handler records a server-generated request ID, tool, target ID, preview flag, result and duration. Shared credentials cannot identify individual users. Keep these logs and backups private.
 
 ## Protocol compatibility
 
@@ -32,6 +84,8 @@ HTTP request cancellation is propagated when the response stream closes.
 Shutdown waits up to `-mcp-shutdown-timeout` (default `5s`).
 
 ## Tools
+
+Both transports include the following seven tools by default.
 
 | Tool | Inputs | Result and limits |
 |---|---|---|
@@ -64,7 +118,7 @@ The MCP tool has no `count` input. The REST `/api/v1/emails/wait` endpoint has
 a separate contract with `count` and an `emails` array; do not interchange
 those request or response shapes.
 
-Since 0.15.1, `get_email` also returns optional `email.reply_to`,
+Since [0.12.0](./Release-0.12.0.md), `get_email` also returns optional `email.reply_to`,
 an ordered list of reply destinations with `name` and `address` fields. It is
 omitted when `Reply-To` is absent, malformed, or repeated. This is distinct from
 `In-Reply-To` message threading identifiers and does not change search matching.
@@ -169,12 +223,10 @@ The stdio transport opens no listener and has no origin to validate.
 
 ## Explicitly unsupported
 
-MCP cannot delete mail, change read state, relay or forward a message, change
-configuration, or reload the mailbox. It has no dedicated tool for downloading
-decoded attachment bytes. `get_email_source` can include attachment payloads in
-the bounded raw MIME source; this is not a content-isolation boundary. Use the
-native HTTP API when a test needs a decoded attachment or a mutation, and keep
-mutation credentials outside the agent when possible.
+MCP cannot delete in bulk, empty the mailbox, relay or forward a message,
+change configuration, or reload the mailbox. Even with `get_attachment` disabled,
+`get_email_source` can include attachment payloads in the raw MIME source.
+Keep REST credentials for mailbox changes outside the agent when possible.
 
 For setup patterns see [AI agent testing](./AI-Agent-Testing.md). Operational
 timeouts, session cleanup, external URL validation, and stdio refresh behavior

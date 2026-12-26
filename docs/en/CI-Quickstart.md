@@ -1,9 +1,9 @@
 # CI quickstart
 
-Run OwlMail as a disposable sidecar, wait for readiness, execute the test
-suite, and preserve logs when the job fails. The example uses the 0.15.3 image
-tag for readability; record and pin its manifest digest when exact
-reproducibility is required.
+This job runs the stable OwlMail 0.16.0 image in a disposable container.
+Pin its verified manifest digest for exact reproducibility. The repository's
+[Integration Examples workflow](../../.github/workflows/integration-examples.yml)
+builds the current checkout and runs both cursor and polling examples.
 
 ## GitHub Actions
 
@@ -19,28 +19,30 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Start OwlMail 0.15.3
+      - name: Start OwlMail 0.16.0
         run: |
           docker run -d --name owlmail-ci \
             -p 127.0.0.1:1025:1025 \
             -p 127.0.0.1:1080:1080 \
-            ghcr.io/soulteary/owlmail:0.15.3
+            ghcr.io/soulteary/owlmail:0.16.0
           for attempt in $(seq 1 30); do
             curl --fail --silent --connect-timeout 2 --max-time 3 \
               http://127.0.0.1:1080/readyz && exit 0
             sleep 1
           done
-          docker logs owlmail-ci
           exit 1
-      - name: Run integration tests
+      - name: Run cursor and polling tests
         env:
           TEST_SMTP_HOST: 127.0.0.1
           TEST_SMTP_PORT: "1025"
           TEST_MAIL_API: http://127.0.0.1:1080
-        run: OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v
-      - name: Preserve OwlMail logs
+        run: |
+          node examples/testing/javascript/run-check.mjs
+          python3 examples/testing/python/run_check.py
+          OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1
+      - name: Preserve container status
         if: failure()
-        run: docker logs owlmail-ci > owlmail.log 2>&1
+        run: docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' owlmail-ci > owlmail.log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
@@ -61,12 +63,12 @@ place both containers on one network and use the OwlMail service name.
 |---|---|
 | Process alive | `GET /healthz` |
 | Dependencies ready | `GET /readyz` |
-| SMTP ingress | One unique test message accepted on port 1025 |
-| Message assertion | Native `/api/v1/emails` and `/api/v1/emails/:id` |
-| Failure evidence | OwlMail logs plus application mailer logs |
+| SMTP ingress | Two run IDs with the same envelope recipient on port 1025 |
+| Message assertion | `/wait` returns `timed_out: false` and `/check` returns `passed: true` |
+| Failure evidence | Failing test step and container status, excluding message content |
 
-Use readiness rather than a fixed startup sleep. Apply a timeout to every poll,
-and let the job fail with useful logs instead of waiting indefinitely.
+The cursor examples also require a partial timeout and a failed assertion
+to be recognized even when HTTP returns 200. Every wait has a deadline.
 
 ## Parallel jobs and cleanup
 

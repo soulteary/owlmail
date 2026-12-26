@@ -1,0 +1,67 @@
+# Overlay the U2 project with two independent production CLI processes.
+x-backend: &backend
+  image: ${CANDIDATE_IMAGE:?}
+  pull_policy: never
+  entrypoint: ["/app/owlmail"]
+  read_only: true
+  user: "10001:10001"
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: [/tmp]
+
+services:
+  stage:
+    volumes:
+      - explicit-state:/explicit
+      - verified-state:/verified
+      - offline-backup:/backup
+  hello:
+    <<: *backend
+    security_opt: !override [no-new-privileges:true]
+    cap_drop: !override [ALL]
+    tmpfs: !override [/tmp]
+    environment: !reset {}
+    volumes: !override
+      - ingress:/run/owlmail:ro
+      - explicit-state:/data
+    command: ["-config", "/run/owlmail/owlmail.yaml", "-mail-directory", "/data/mail",
+              "-ip", "0.0.0.0", "-web-ip", "0.0.0.0",
+              "-web", "8080", "-smtps-port", "1465", "-claim-policy", "explicit-history"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  verified:
+    <<: *backend
+    networks:
+      edge: {}
+      notification:
+        aliases: [owlmail-verified]
+    volumes:
+      - ingress:/run/owlmail:ro
+      - verified-state:/data
+    command: ["-config", "/run/owlmail/owlmail.yaml", "-mail-directory", "/data/mail",
+              "-ip", "0.0.0.0", "-web-ip", "0.0.0.0",
+              "-web", "8081", "-smtps-port", "1466", "-claim-policy", "verified-email"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  inspect-state:
+    profiles: [stage]
+    image: python:3.13.9-alpine3.22@sha256:e5fa639e49b85986c4481e28faa2564b45aa8021413f31026c3856e5911618b1
+    entrypoint: ["python3", "-I", "-B", "-c"]
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    volumes:
+      - explicit-state:/explicit:ro
+      - verified-state:/verified:ro
+volumes:
+  explicit-state:
+  verified-state:
+  offline-backup:

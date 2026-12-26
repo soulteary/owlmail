@@ -18,6 +18,8 @@ OwlMail のドキュメントへようこそ。文書は言語別のディレク
 
 ### 運用リファレンス
 
+- **[設定リファレンス](./Configuration-Reference.md)** · [認証、TLS、転送の設定例](./Operations.md)
+
 - **テストと Agent** (English、[中文](../zh-CN/Integration-Testing.md))：
   [統合テスト](../en/Integration-Testing.md)、[CI](../en/CI-Quickstart.md)、
   [AI Agent](../en/AI-Agent-Testing.md)、[MCP](../en/MCP-Reference.md)、
@@ -37,7 +39,7 @@ OwlMail のドキュメントへようこそ。文書は言語別のディレク
 
 ### リリース
 
-- **[0.15.6 リリースノート](../en/Release-0.15.6.md) · [0.15.5 release notes](../en/Release-0.15.5.md)** (English、[中文](../zh-CN/Release-0.15.6.md))
+- **[0.16.0 リリースノート](../en/Release-0.16.0.md) · [0.15.6 リリースノート](../en/Release-0.15.6.md)** (English、[中文](../zh-CN/Release-0.16.0.md))
 - **[0.9.0 リリースノート](../en/Release-0.9.0.md)** (English、[中文](../zh-CN/Release-0.9.0.md))
 - **[リリース手順](../en/Releasing.md)** (English、[中文](../zh-CN/Releasing.md))
 
@@ -60,7 +62,3 @@ OwlMail のドキュメントへようこそ。文書は言語別のディレク
 [コントリビューションガイド](../../.github/CONTRIBUTING.ja.md)を参照してください。
 
 詳細は[メイン README](../../README.ja.md)をご覧ください。
-
-Previous release: [OwlMail 0.14.0](../en/Release-0.14.0.md).
-
-Previous release: [0.15.0](../en/Release-0.15.0.md).

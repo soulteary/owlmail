@@ -12,6 +12,9 @@ import (
 	"golang.org/x/net/html"
 )
 
+// MaxRequestBytes bounds the JSON assertion object on both HTTP and MCP.
+const MaxRequestBytes = 64 << 10
+
 const maxBodyBytes = 2 << 20
 const maxResults = 200
 const maxExtractionBytes = 2 << 20

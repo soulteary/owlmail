@@ -1,0 +1,52 @@
+# Overlay in a fresh, private notification lab. No host mounts or ports.
+services:
+  phorge-db:
+    image: mariadb:11.8@sha256:0ad47d14fbe528d07a77a1f46b0aeb5400bf14f160982b25c3eb08a98eaae351
+    networks: [phorge-sql]
+    tmpfs: [/var/lib/mysql]
+    volumes:
+      - phorge-secret:/secret
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /secret/sql
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        test ! -e /secret/sql
+        cat /proc/sys/kernel/random/uuid > /secret/sql
+        chown 10001:10001 /secret/sql
+        exec docker-entrypoint.sh mariadbd --max-allowed-packet=64M --innodb-buffer-pool-size=128M
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  phorge:
+    image: ${PHORGE_IMAGE:?}
+    pull_policy: never
+    networks: [notification, phorge-sql]
+    depends_on:
+      phorge-db:
+        condition: service_healthy
+    volumes:
+      - phorge-secret:/secret:ro
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8100/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    tmpfs:
+      - /tmp:mode=1777
+      - /srv/phorge/conf/local:mode=1777
+networks:
+  phorge-sql:
+    internal: true
+  notification:
+    internal: true
+volumes:
+  phorge-secret:

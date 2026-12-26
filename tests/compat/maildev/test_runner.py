@@ -1,0 +1,61 @@
+"""Offline checks for the release comparison and its failure modes."""
+import contextlib
+from copy import deepcopy
+from io import StringIO
+import json
+from types import SimpleNamespace
+import unittest
+
+import run
+
+
+class ComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.expected = json.loads(run.EXPECTED.read_text())
+        self.actual = deepcopy(self.expected)
+
+    def verified(self):
+        with contextlib.redirect_stdout(StringIO()):
+            return run.verify(self.actual, self.expected)
+
+    def test_difference_requires_the_exact_observations(self):
+        self.assertTrue(self.verified())
+        row = self.actual["routes"][run.DELETE]
+        row["OwlMail"]["pending"]["status"] = 200
+        self.assertFalse(self.verified())
+        self.assertEqual(row["status"], "new_difference")
+
+    def test_equal_changes_to_both_services_also_fail(self):
+        row = self.actual["routes"][run.HEALTH]
+        row["both"]["get"]["body"] = 1  # true and 1 compare equal in Python
+        self.assertFalse(self.verified())
+        self.assertEqual(row["status"], "new_difference")
+        self.assertFalse(run.equal([1, 2], [2, 1]))
+
+    def test_missing_positive_control_fails(self):
+        rule = self.actual["rules"]["allow_then_deny"]
+        rule["MailDev"] = []
+        self.assertFalse(self.verified())
+        self.assertEqual(rule["status"], "new_difference")
+
+    def test_partial_run_keeps_completed_routes_only(self):
+        rows = {name: {key: {} for key in run.ROUTES} for name in ("MailDev", "OwlMail")}
+        for name in rows:
+            rows[name][run.HEALTH] = self.expected["routes"][run.HEALTH]["both"]
+            rows[name][run.RELAY] = {"accepted": self.expected["routes"][run.RELAY][name]["accepted"]}
+        self.actual = run.snapshot(rows, {name: {} for name in rows}, {}, {}, self.expected, True)
+        self.assertFalse(self.verified())
+        self.assertEqual(self.actual["routes"][run.HEALTH]["status"], "match")
+        for route in set(run.ROUTES) - {run.HEALTH}:
+            self.assertEqual(self.actual["routes"][route]["status"], "not_run")
+        for rule in self.actual["rules"].values():
+            self.assertEqual(rule["status"], "not_run")
+
+    def test_transient_data_only(self):
+        server = SimpleNamespace(folder="/tmp/mailbox")
+        data = {"path": "/tmp/mailbox/mail/abc123.eml", "remote": "127.0.0.1:54321",
+                "parts": [True, 1, None, "你好"]}
+        self.assertEqual(run.normalized(data, server, {"abc123": "sample"}), {
+            "path": "<instance>/mail/<sample>.eml", "remote": "127.0.0.1:<port>",
+            "parts": [True, 1, None, "你好"],
+        })

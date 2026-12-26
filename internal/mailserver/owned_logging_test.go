@@ -186,7 +186,10 @@ func TestStandaloneMailLoggingPreservesExistingDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := output.String()
-	for _, expected := range []string{"Saving email: " + privateSubject, "Deleting email - " + privateSubject, privateDate} {
+	if strings.Count(logs, privateSubject) != 1 {
+		t.Fatal("a delete must not repeat the subject from the save diagnostic")
+	}
+	for _, expected := range []string{"Saving email: " + privateSubject, "Deleting email: id: standalone-log-id", privateDate} {
 		if !strings.Contains(logs, expected) {
 			t.Fatalf("standalone diagnostic changed: missing %q", expected)
 		}

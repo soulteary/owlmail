@@ -3,6 +3,10 @@
 OwlMail 是一个内嵌 Web 资源的 Go 可执行文件。它捕获 SMTP 邮件，原子提交到邮箱，
 再围绕已提交状态提供相互独立的检查与自动化接口。
 
+下图描述单机发布版。认证 HTTP MCP 还可按需启用[检查与单封写操作](MCP-Reference.md)。
+[隔离的多人候选](Multiuser-Candidate.md)通过可信身份代理进入独立的个人 API，控制库维护收件路由。
+系统 SMTP 账号只负责投递。多人模式不开放 MCP、WebSocket、兼容层或外发任务，正常构建保留启动门禁。
+
 ```mermaid
 flowchart TD
     A[被测应用] -->|SMTP| B[邮件服务器]

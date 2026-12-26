@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sync"
 	"testing"
 
@@ -299,55 +298,17 @@ func TestGetOutgoingConfigNil(t *testing.T) {
 	}
 }
 
-// mockOutgoing is a mock implementation that returns a non-OutgoingConfig type
-type mockOutgoing struct{}
-
-func (m *mockOutgoing) RelayMail(email interface{}, emlPath, relayTo string, isAutoRelay bool, callback func(error)) {
-	if callback != nil {
-		callback(nil)
-	}
+type invalidConfigOutgoing struct {
+	*outgoing.OutgoingMail
 }
 
-func (m *mockOutgoing) UpdateConfig(config interface{}) {}
-
-func (m *mockOutgoing) GetConfig() interface{} {
-	// Return a string instead of *OutgoingConfig to test type assertion failure
+func (*invalidConfigOutgoing) GetConfig() any {
 	return "not an OutgoingConfig"
 }
 
-func (m *mockOutgoing) IsAutoRelayEnabled() bool {
-	return false
-}
-
-func (m *mockOutgoing) Close() {}
-
 func TestGetOutgoingConfigTypeAssertionFailure(t *testing.T) {
-	tmpDir := t.TempDir()
-	server, err := NewMailServer(1025, "localhost", tmpDir)
-	if err != nil {
-		t.Fatalf("Failed to create mail server: %v", err)
-	}
-	defer func() {
-		if err := server.Close(); err != nil {
-			t.Errorf("Failed to close server: %v", err)
-		}
-	}()
-
-	// Use reflection to set a mock outgoing that returns a non-OutgoingConfig type
-	mock := &mockOutgoing{}
-	rv := reflect.ValueOf(server).Elem()
-	field := rv.FieldByName("outgoing")
-	if !field.IsValid() || !field.CanSet() {
-		t.Skip("Cannot set outgoing field via reflection, skipping type assertion failure test")
-		return
-	}
-
-	// Set the mock outgoing
-	field.Set(reflect.ValueOf(mock))
-
-	// Test GetOutgoingConfig when type assertion fails
-	config := server.GetOutgoingConfig()
-	if config != nil {
+	server := &MailServer{outgoing: &invalidConfigOutgoing{}}
+	if config := server.GetOutgoingConfig(); config != nil {
 		t.Error("GetOutgoingConfig should return nil when type assertion fails")
 	}
 }

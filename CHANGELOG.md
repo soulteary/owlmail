@@ -6,6 +6,15 @@ All notable changes to OwlMail are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-26
+
+- Add four opt-in tools to standalone HTTP MCP. `get_attachment` and `check_email` inspect one message. `mark_email_read` updates its read state. `delete_email` previews by default and requires an exact ID and explicit `dry_run: false` to delete. The seven defaults and directory stdio stay read-only. See the [MCP reference](docs/en/MCP-Reference.md).
+- Share single-message deletion checks across REST, the MailDev facade and MCP. Preserve sources in active use and pending Relay jobs. Single-message deletion logs omit the subject.
+- Exercise delivery ordering, test-run isolation, attachment integrity, confirmation, cancellation, restart and revocation in the [integration examples](examples/testing/mcp/README.md).
+- Hide the personal inbox during foreground identity checks and clear old messages if verification fails. A timed-out preview can no longer block future polls.
+- Add [isolated CLI and recovery checks](docs/en/Multiuser-Candidate.md) for personal inboxes. The normal executable still rejects multiuser startup.
+- Add repeatable, offline SIM-Orchard exercises for multiuser identity, notification delivery and recovery. See the [0.16.0 release notes](docs/en/Release-0.16.0.md).
+
 ## [0.15.6] - 2026-12-16
 
 - Refresh the Go dependency stack, including `golang.org/x/crypto` to v0.62.0, `golang.org/x/net` to v0.65.0, Fiber v3.8.0, the AWS SDK v2 modules, the MCP Go SDK, and the shared OwlMail support libraries.
@@ -762,7 +771,8 @@ release. The original tag and image remain unchanged.
 Earlier release notes remain available on the
 [GitHub Releases page](https://github.com/soulteary/owlmail/releases).
 
-[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/soulteary/owlmail/compare/v0.15.6...v0.16.0
 [0.15.6]: https://github.com/soulteary/owlmail/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.5
 [0.15.4]: https://github.com/soulteary/owlmail/compare/v0.15.3...v0.15.4

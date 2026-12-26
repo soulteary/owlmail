@@ -1,0 +1,30 @@
+# Apply after the U0 named-volume overlay. Only fresh, disposable test data.
+# The two OwlMail API listeners exist only in the Go test process.
+services:
+  traefik:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  stage:
+    volumes:
+      - probe:/probe
+  hello:
+    image: ${STARGATE_IMAGE:?}
+    entrypoint: ["/probe/identity.test"]
+    command: ["-test.run=^TestU1IdentityLab$$", "-test.timeout=12m"]
+    user: "10001:10001"
+    environment:
+      OWLMAIL_U1_LAB: ${COMPOSE_PROJECT_NAME:?}
+    tmpfs: [/tmp]
+    volumes:
+      - probe:/probe:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /tmp/u1-ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+networks:
+  edge:
+    internal: true
+volumes:
+  probe:

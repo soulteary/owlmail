@@ -42,6 +42,7 @@ func TestMCPStdioCommandReportsInvalidFlagsAndMode(t *testing.T) {
 	}{
 		{[]string{"-unsupported-option"}, "flag provided but not defined"},
 		{[]string{"-mode", "multiuser"}, "standalone mode"},
+		{[]string{"-mcp-extra-tools", "check_email"}, "only for HTTP"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code, handled := runSubcommand(append([]string{"mcp-stdio"}, tc.args...), strings.NewReader(""), &stdout, &stderr)

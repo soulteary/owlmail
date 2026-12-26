@@ -1,6 +1,10 @@
 # OwlMail 多人模式实施进度
 
-更新日期：2026-11-02。实现已通过 [PR #214](https://github.com/soulteary/owlmail/pull/214) 合并到 `main`，合并提交为 `39e3ced315a027f6e5938146387179fa683fe7b1`。
+2026-11-02 的多人基础实现已通过 [PR #214](https://github.com/soulteary/owlmail/pull/214) 合并到 `main`，合并提交为 `39e3ced315a027f6e5938146387179fa683fe7b1`。
+
+## 2026-12-26 候选评审
+
+**继续保留公开启动门禁。** [候选验收记录](Multiuser-Candidate.md)区分真实 CLI 进程、上游服务和独立测试组件。放行改动仅在隔离快照中评估。默认模式仍为 `standalone`，正常二进制继续拒绝 `multiuser`。目标部署还需核验真实身份归属、通知调度与备份恢复。
 
 ## 当前发布状态
 
@@ -16,7 +20,9 @@
 
 Stargate [PR #229](https://github.com/soulteary/stargate/pull/229) 已合并，源码提交为 `67d1e1c8dc458433a2cb8df41e4ce4d9081ae547`。实现将成功的 Herald 邮箱通道 challenge 与明确用户 ID、精确邮箱和会话证据绑定，旧会话、短信、TOTP、密码或通用 AMR 不自动获得已验证声明。证据不随滑动访问延长，目录刷新观察到邮箱变化时清除。上游 CI 的 lint、race/覆盖率、镜像打包和 Windows 启动检查通过；PR 工作流不包含漏洞扫描，不能额外声称无漏洞。
 
-本轮没有真实隔离身份源及通知部署环境，用户确认继续实现并保留验收。此进展仅补齐上游源码实现，不关闭 T02/T16/T17，不解除正常二进制多人门禁。详细契约见[身份契约](../en/Stargate-Identity-Contract.md)。后文历史记录中“未提供声明”描述当时固定版本。
+2026-12-26 的 [U1 双用户实测](../../tests/multiuser/README.zh-CN.md)通过真实上游服务完成两种认领策略、地址变更、旧会话失效、离线重分配和组件重启检查。测试使用合成身份和共用的实验验证邮箱。目标部署的真实身份归属、通知调度及正式候选制品仍待验收，T02/T16/T17 保持开放，正常二进制的多人门禁不变。详细契约见[身份契约](../en/Stargate-Identity-Contract.md)。后文历史记录中“未提供声明”描述当时固定版本。
+
+2026-12-26 的 [U2 业务通知实测](../../tests/multiuser/Notifications.zh-CN.md)通过原版 Phorge SQL 队列和通知 worker，经未修改的 Gorge 投递 16 封日历通知。两种认领策略、附件、个人接口隔离和 SMTP 确认丢失测试的范围见实测记录。实验账号与带构建标签的组件不能替代目标部署和正式候选。
 
 ### 正式多人版本剩余验收
 
@@ -151,7 +157,7 @@ Beta/RC 是可选发布节奏，不是必须追加的阶段。本期不扩展团
 
 ## 本轮补齐：模式契约、真实浏览器与容器验证
 
-- OpenAPI 独立多人 JSON/YAML，25 paths / 27 operations；真实路由白名单与实际响应 schema、生成重现性、自定义头/base、认证测试通过；旧单机契约文件未改。
+- 当时的 OpenAPI 独立多人 JSON/YAML，25 paths / 27 operations；真实路由白名单与实际响应 schema、生成重现性、自定义头/base、认证测试通过；旧单机契约文件未改。
 - 实际 Chrome：单机 6 pass，多人业务/自然轮询 2 pass；真实后台专项已修正 Playwright 焦点模拟影响，macOS 与 Linux/Xvfb 严格单项各 1 pass、无 skip。结果见 [专项报告](Multiuser-Validation.md)。
 - 实际 rootless Podman Linux/arm64：正式 Dockerfile 构建、非 root/私有文件、SMTP附件/HTTP、持久化重启、healthcheck、双向离线迁移、只读 secrets 和正式模式门禁通过。独立 test-only fixture 的 TLS/认领/隔离/模式契约/重启也通过。
 - 修复 `.dockerignore` 误排除嵌入 HTML，增加模块 verify；排除浏览器依赖/报告进入生产 context。

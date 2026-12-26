@@ -20,6 +20,7 @@ import (
 )
 
 func TestMCPStdioStartsReadOnlyMailboxAndStopsAtEOF(t *testing.T) {
+	t.Setenv("OWLMAIL_MCP_EXTRA_TOOLS", "delete_email")
 	loggerEventTestMu.Lock()
 	defer loggerEventTestMu.Unlock()
 	dir := t.TempDir()

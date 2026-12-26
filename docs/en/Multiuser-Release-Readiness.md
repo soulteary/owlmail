@@ -1,5 +1,16 @@
 # Multiuser release readiness
 
+## Decision on 2026-12-26
+
+**Keep the public startup gate closed.** The [candidate review](Multiuser-Candidate.md)
+records tests performed on the real CLI and distinguishes them from fixture runs.
+The proposed startup change exists only in an isolated review snapshot.
+The normal CLI still defaults to `standalone` and rejects `multiuser`.
+Do not use experimental settings to operate a shared service.
+
+Start with the [offline T02.0, T16.0 and T17.0 inventory](../../tests/multiuser/preflight/README.md).
+The mock exercises preparation checks. Each release criterion still needs separate deployment evidence.
+
 ## Published, with the gate retained
 
 [0.14.0-alpha.1](https://github.com/soulteary/owlmail/releases/tag/v0.14.0-alpha.1) is a published infrastructure preview. Its [release workflow](https://github.com/soulteary/owlmail/actions/runs/41459011723), [CI](https://github.com/soulteary/owlmail/actions/runs/41457095521), and [Docker verification](https://github.com/soulteary/owlmail/actions/runs/41457095598) succeeded. Normal release binaries still reject multiuser startup. Synthetic proxy fixtures are test components, not a supported production entry point.
@@ -15,10 +26,20 @@ The remaining scope is independent personal inboxes. Gorge uses its existing SMT
 [Stargate #229](https://github.com/soulteary/stargate/pull/229) implements exact
 verified-email session evidence at commit
 `67d1e1c8dc458433a2cb8df41e4ce4d9081ae547`. See the
-[updated identity contract](Stargate-Identity-Contract.md). Passing upstream CI
-closes the missing source implementation, not T02 or T16: no isolated real
-identity/notification deployment was available for this round. Keep both items
-open, keep the normal runtime gate, and do not inject a constant verified header.
+[updated identity contract](Stargate-Identity-Contract.md).
+
+The [U1 two-user lab](../../tests/multiuser/README.md) now exercises both claim
+policies through the real upstream services using synthetic directory users.
+It covers evidence omission, contact rotation, offline reassignment, ownership
+and component restarts. The test inbox is shared by the lab operator. Real
+deployment acceptance remains open. Keep the normal runtime gate and never
+inject a constant verified header.
+
+The [U2 notification lab](../../tests/multiuser/Notifications.md) delivered 16
+calendar messages through the native Phorge SQL workers and unmodified Gorge.
+It checked both claim policies, calendar attachments, personal API isolation
+and a lost SMTP acknowledgement. It uses synthetic accounts and tagged
+OwlMail components. Repeat with the deployment's identity and worker services.
 
 ## Remaining acceptance before opening multiuser mode
 

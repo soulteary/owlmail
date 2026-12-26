@@ -20,9 +20,14 @@ AI 客户端可以使用 `registration_verification_email` MCP Prompt 完成只�
 
 ## 附件投递
 
-获取 `GET /api/v1/emails/:id` 并断言 `attachments` 数组的长度（`null` 视为空数组）。再使用邮件元数据中的
-附件路径读取已知附件，验证类型、大小与摘要。MCP `list_attachments` 有意只提供
-元数据；需要字节级断言时使用 HTTP API。
+1. 调用 `GET /api/v1/emails/:id`，核对 `attachments` 数量。`null` 视为空数组。
+2. 需要检查文件内容时，将每个附件的 `generatedFileName` 单独做 URL 路径段编码，填入
+   `GET /api/v1/emails/:id/attachments/:filename`。核对响应类型、字节数及下载内容的 SHA-256。
+3. 只做断言时，可在 `POST /api/v1/emails/:id/check` 的 `attachments` 数组中传入原始
+   `filename`（对应详情中的 `fileName`）和预期的 `sha256`，检查 `passed`。
+   同名附件无法唯一匹配，需按第 2 步分别下载。
+
+MCP 的 `list_attachments` 返回元数据和摘要。认证 HTTP 实例还可按需启用 `get_attachment` 读取内容。
 
 ## 精确 MIME Source
 
@@ -58,9 +63,12 @@ Job 创建的邮件。
 
 ## Relay 测试
 
-只有原生 `POST /api/v1/emails/:id/actions/relay` 路由会创建带状态 URL 与有界重试的
-持久异步任务。历史与兼容 Relay 路由保留原有响应行为。恢复语义为至少一次，因此
-下游测试接收端必须容忍重复。
+原生、历史和 MailDev 兼容接口都会提交持久转发任务。原生
+`POST /api/v1/emails/:id/actions/relay` 返回 HTTP 202，任务地址见
+`data.statusUrl` 或 `Location` 响应头。
+历史接口沿用原有响应，任务地址见 `Location`。MailDev 兼容接口会等待任务完成，
+并返回 `Location` 和 `X-OwlMail-Relay-Job-ID`。等待超时返回 HTTP 500 后，
+邮件仍可能送达。重试前先查询任务状态。恢复采用至少一次投递语义，接收端应能处理重复投递。
 
 基础生命周期见[集成测试](./Integration-Testing.md)，准确响应结构见
 [API 参考](./API-Reference.md)。

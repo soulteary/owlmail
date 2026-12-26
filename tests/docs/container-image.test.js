@@ -85,6 +85,19 @@ test("pull requests build and run the image instead of publishing it", () => {
   assert.ok(workflow.includes("trap cleanup EXIT"), "the verification job leaks the container on failure");
 });
 
+test("PR smoke checks the native amd64 entrypoint before running both container probes", () => {
+  const verify = Bun.YAML.parse(workflow).jobs.verify;
+  const smoke = verify.steps.find(step => step.name === "Exercise the packaged image").run;
+  const probe = 'docker exec "$container" /app/owlmail healthcheck --container';
+  for (const check of ['"$host" == Linux/x86_64', '"$engine" == linux/x86_64',
+    '"$platform" == linux/amd64', '"$pid1" == /app/owlmail']) {
+    assert.ok(smoke.includes(check) && smoke.indexOf(check) < smoke.indexOf(probe), check);
+  }
+  assert.ok(smoke.split("\n").includes(probe));
+  assert.ok(smoke.split("\n").includes(probe + " --ready"));
+  assert.ok(smoke.includes("sha256sum /app/owlmail"));
+});
+
 test("image context keeps embedded HTML and excludes local browser evidence", () => {
   const ignore = fs.readFileSync(path.join(root, ".dockerignore"), "utf8");
   assert.ok(ignore.includes("!web/*.html"), "embedded browser HTML must survive the report exclusion");
