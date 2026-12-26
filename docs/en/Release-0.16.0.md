@@ -71,3 +71,18 @@ cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/soulteary/owlmail:0.16.0
 ```
+
+## Published image and Podman health checks
+
+The signed multi-platform image is `ghcr.io/soulteary/owlmail@sha256:47078ee5f1477100d3ae0790f0b321790938faf9566977064a47226ece419071`.
+
+On Linux arm64 with Podman 5.8.3, the image configuration in GHCR included the health check, but Podman did not schedule it after pulling the image. If your container has no health status, set the same probe explicitly when creating it. This configuration reached `healthy` in the release test.
+
+```bash
+podman run --rm \
+  --health-cmd '/app/owlmail healthcheck --container' \
+  --health-interval 30s --health-timeout 3s \
+  --health-start-period 5s --health-retries 3 \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
+  ghcr.io/soulteary/owlmail@sha256:47078ee5f1477100d3ae0790f0b321790938faf9566977064a47226ece419071
+```

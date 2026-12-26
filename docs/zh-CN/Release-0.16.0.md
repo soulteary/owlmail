@@ -70,3 +70,18 @@ cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/soulteary/owlmail:0.16.0
 ```
+
+## 正式镜像与 Podman 健康检查
+
+已签名的多架构镜像为 `ghcr.io/soulteary/owlmail@sha256:47078ee5f1477100d3ae0790f0b321790938faf9566977064a47226ece419071`。
+
+在 Linux arm64 上使用 Podman 5.8.3 验收时，GHCR 镜像配置包含健康检查，Podman 拉取后未自动调度该检查。如果容器没有健康状态，可在创建时显式指定同一条探针。以下配置在验收中达到了 `healthy` 状态。
+
+```bash
+podman run --rm \
+  --health-cmd '/app/owlmail healthcheck --container' \
+  --health-interval 30s --health-timeout 3s \
+  --health-start-period 5s --health-retries 3 \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
+  ghcr.io/soulteary/owlmail@sha256:47078ee5f1477100d3ae0790f0b321790938faf9566977064a47226ece419071
+```
