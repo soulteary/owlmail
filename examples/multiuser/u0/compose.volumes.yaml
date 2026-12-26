@@ -1,0 +1,50 @@
+# Optional alternative when a desktop VM cannot read host bind mounts.
+# Only the isolated setup service writes these volumes. It has no network.
+services:
+  stage:
+    profiles: [stage]
+    image: ${STARGATE_IMAGE:?build the pinned local Stargate first}
+    user: '0:0'
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    volumes:
+      - directory:/directory
+      - routes:/routes
+      - provider:/provider
+      - smtp:/smtp
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        cd /tmp
+        tar xf -
+        for target in /directory/users.json /routes/routes.yml /provider/provider-ca.pem /smtp/smtp-cert.pem /smtp/smtp-key.pem; do
+          test ! -e "$$target" || { echo "Use a new lab for staging"; exit 1; }
+        done
+        cp users.json /directory/
+        cp routes.yml /routes/
+        cp provider-ca.pem /provider/
+        chmod 644 /directory/users.json /routes/routes.yml /provider/provider-ca.pem
+        cp local-smtp/smtp-cert.pem local-smtp/smtp-key.pem /smtp/
+        chmod 600 /smtp/smtp-*.pem
+        chown ${FIXTURE_UID:?}:${FIXTURE_GID:?} /smtp/smtp-*.pem
+  warden:
+    volumes: !override
+      - directory:/config:ro
+  traefik:
+    volumes: !override
+      - routes:/etc/traefik/dynamic:ro
+  herald:
+    volumes: !override
+      - audit_spool:/var/lib/herald/audit
+      - provider:/certs:ro
+  mailpit:
+    volumes: !override
+      - smtp:/certs:ro
+volumes:
+  directory:
+  routes:
+  provider:
+  smtp:

@@ -111,6 +111,10 @@ func (ms *MailServer) findAttachment(id, filename string) (*Attachment, error) {
 	if err != nil {
 		return nil, err
 	}
+	return attachmentByName(email, filename)
+}
+
+func attachmentByName(email *Email, filename string) (*Attachment, error) {
 	if len(email.Attachments) == 0 {
 		return nil, fmt.Errorf("email has no attachments")
 	}
@@ -265,6 +269,14 @@ func (ms *MailServer) OpenEmailAttachment(id, filename string) (*AttachmentReade
 	if err != nil {
 		return nil, err
 	}
+	return ms.openEmailAttachment(context.Background(), id, attachment)
+}
+
+// openEmailAttachment uses the metadata from the caller's mailbox snapshot.
+func (ms *MailServer) openEmailAttachment(ctx context.Context, id string, attachment *Attachment) (*AttachmentReader, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	attachmentPath := filepath.Join(ms.mailDir, id, attachment.GeneratedFileName)
 	if err := validatePath(ms.mailDir, attachmentPath); err != nil {
 		return nil, fmt.Errorf("path validation failed: %w", err)
@@ -287,7 +299,7 @@ func (ms *MailServer) OpenEmailAttachment(id, filename string) (*AttachmentReade
 		if timeout <= 0 {
 			timeout = defaultAttachmentOpenTimeout
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(ctx, timeout)
 		object, err := ms.attachmentStore.Open(ctx, id, attachment.GeneratedFileName)
 		if err != nil {
 			cancel()

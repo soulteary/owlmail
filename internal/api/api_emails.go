@@ -123,7 +123,7 @@ func (api *API) getEmailSource(c fiber.Ctx) error {
 // deleteEmail handles DELETE /api/v1/emails/:id
 func (api *API) deleteEmail(c fiber.Ctx) error {
 	id := c.Params("id")
-	err := api.relayService.ProtectSourceDeletion([]string{id}, func() error { return api.mailServer.DeleteEmail(id) })
+	err := api.mailServer.DeleteEmailProtected(api.relayService, id, false)
 	if errors.Is(err, relay.ErrSourceInUse) || errors.Is(err, mailserver.ErrEmailSourceInUse) {
 		return c.Status(fiber.StatusConflict).JSON(ErrorResponse(ErrorCodeRelayFailed, "Email has a pending relay job"))
 	}

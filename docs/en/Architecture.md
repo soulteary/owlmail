@@ -4,6 +4,14 @@ OwlMail is one Go executable with embedded Web assets. It captures SMTP mail,
 commits it to a mailbox, and exposes independent inspection and automation
 surfaces around that committed state.
 
+The diagram describes the standalone release. Authenticated HTTP MCP also has
+[opt-in tools](MCP-Reference.md) for inspection and single-message changes.
+The [isolated multiuser candidate](Multiuser-Candidate.md) uses a separate
+personal API, a trusted identity proxy and a control database that owns the
+recipient routes. Its authenticated SMTP account can ingest mail only.
+Multiuser mode has no MCP, WebSocket, compatibility facade or delivery worker
+for outbound mail. Normal builds retain the startup gate.
+
 ```mermaid
 flowchart TD
     A[Application under test] -->|SMTP| B[Mail server]

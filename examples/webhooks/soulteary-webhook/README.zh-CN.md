@@ -1,102 +1,124 @@
-# OwlMail + `soulteary/webhook`
+# OwlMail 0.16.0 + `soulteary/webhook:runner-7.3.4`
 
-固定版本命令面向 0.15.3，请在发布工作流提供制品后使用，见[发布说明](../../../docs/zh-CN/Release-0.15.3.md)。
+向 OwlMail 发送一封测试邮件，观察 [WebHook](https://github.com/soulteary/webhook)
+如何校验 HMAC-SHA256 签名、将 JSON 字段映射为环境变量并执行 `print-email.sh`。
+脚本只打印摘要，不会转发邮件。
 
-这个可运行示例会把 OwlMail 新邮件发送到
-[`soulteary/webhook`](https://github.com/soulteary/webhook)，使用 HMAC-SHA256
-校验完整请求体，把 JSON 字段映射为命令环境变量，并执行 `print-email.sh`。
+[Compose](compose.yaml) 固定使用 `ghcr.io/soulteary/owlmail:0.16.0` 和
+`soulteary/webhook:runner-7.3.4`。`runner` 镜像提供脚本需要的 `/bin/sh` 和健康检查
+需要的 BusyBox `wget`。请确保 UID/GID 65532 能读取挂载的模板和脚本，并能执行脚本。
 
-Compose 示例固定使用已经发布的 OwlMail `0.15.3` 和 WebHook `runner-7.3.4`，避免从
-持续变化的 `main` 分支重新构建 OwlMail，使示例更容易复现和长期维护。
+## 终端一：启动服务
 
-本例必须使用 `runner` 变体：`print-email.sh` 需要 `/bin/sh`，健康检查需要 BusyBox `wget`；无前缀/core 7.3.4 不含这些程序。挂载文件须可被 UID/GID 65532 读取，`print-email.sh` 须保留执行权限。
+请准备 Docker Compose、Bash、OpenSSL 和支持 SMTP 的 curl 7.71 或更高版本。
+先释放宿主机端口 `1025`（SMTP）和 `1080`（Web 界面），确认 `9000`（WebHook）也空闲。
+如果[快速开始](../../../README.zh-CN.md)中的容器仍在运行，先执行 `docker stop owlmail`。
+若本机 OwlMail 进程占用这些端口，也请先停止该进程。
 
-升级既有 demo 时保留同一 HMAC 密钥、字段映射和 loopback 端口，先停旧栈再重建。若添加了邮件卷，升级 OwlMail 0.13 前备份完整目录，并阅读[持久 Relay 升级与回退说明](../../../docs/zh-CN/Release-0.15.3.md)；出站投递仍是至少一次。
-
-## 文件说明
-
-| 文件 | 使用方 | 作用 |
-|---|---|---|
-| [`owlmail.json`](./owlmail.json) | OwlMail | 环境变量目标 URL 与 HMAC 密钥、重试策略和自定义 JSON 请求体。 |
-| [`hooks.json.tmpl`](./hooks.json.tmpl) | `soulteary/webhook` | Hook、字段映射和 `X-OwlMail-Signature` 校验。 |
-| [`print-email.sh`](./print-email.sh) | `soulteary/webhook` | 无外部副作用、仅输出映射字段的演示命令。 |
-| [`compose.yaml`](./compose.yaml) | Docker Compose | 在同一私有网络启动已发布的 OwlMail 和 WebHook 镜像。 |
-
-## 启动服务
-
-从该目录执行：
+在仓库根目录执行以下命令，让 Compose 保持在前台运行。
 
 ```bash
-cd examples/webhooks/soulteary-webhook
-export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+cd examples/webhooks/soulteary-webhook &&
+export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)" &&
+test -n "$OWLMAIL_WEBHOOK_SECRET" &&
 docker compose up
 ```
 
-Compose 文件保留了仅用于本地演示的默认密钥，因此不设置变量也能启动；只要端口
-可能被其他机器访问，就应该使用自己的随机密钥。同一个密钥会传给两个容器。
+两个容器共用新生成的随机密钥。`compose.yaml` 中的备用密钥是公开的，仅供本地演示使用。
+Compose 会等 WebHook 的 `/health` 检查通过后再启动 OwlMail。三个端口在宿主机上均仅绑定
+`127.0.0.1`。本例开启了 `DEBUG` 和 `VERBOSE`，日志可能包含邮件内容，请只使用合成测试数据。
 
-OwlMail 显式设置 `OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8`，与安全默认值一致。生产
-环境应根据下游处理能力设置上限；只有明确希望不限制并发，并确认接收端能够承受时，
-才应设置为 `0`。
+如果 WebHook 读取 `/app/hooks.json.tmpl` 时报告 `operation not permitted`，
+请检查容器引擎是否能读取宿主机上的示例目录。在原目录执行 `docker compose down`，
+将 `compose.yaml`、`hooks.json.tmpl`、`print-email.sh` 和 `owlmail.json` 一起复制到
+已与容器引擎共享的目录，保留脚本的执行权限。进入新目录，从 `export` 那一行开始重新执行启动命令。
 
-`soulteary/webhook` 使用模板模式启动，使 `getenv` 能把密钥、命令和工作目录写入
-Hook 定义。Hook 会等待演示命令完成并捕获输出，因此命令失败时会向 OwlMail 返回
-非 2xx 状态。本地 Demo 开启了调试日志；生产环境应关闭 `DEBUG`（通常也关闭
-`VERBOSE`），因为日志中可能出现映射后的邮件内容。
+## 终端二：发送测试邮件
 
-## 发送邮件
-
-在另一个终端执行：
+在第二个终端检查 OwlMail 是否就绪。
 
 ```bash
-printf 'From: monitor@example.test\r\nTo: ops@example.test\r\nSubject: Demo alert\r\n\r\nThe integration works.\r\n' \
-  | curl --url smtp://127.0.0.1:1025 \
-      --mail-from monitor@example.test \
-      --mail-rcpt ops@example.test \
-      --upload-file -
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
 ```
 
-打开 `http://localhost:1080` 可以查看已保存邮件；打开
-`http://localhost:1080/webhooks` 可以查看、导入、校验或生成 OwlMail Webhook
-配置。`webhook` 服务日志会输出通过签名验证并完成字段映射后的事件。
+看到 `HTTP 200` 后，再发送一封测试邮件。
 
-如果两边密钥不同，或请求体在签名后被修改，`soulteary/webhook` 会拒绝触发，
-命令不会执行。OwlMail 会记录非 2xx 结果，并按照 `owlmail.json` 进行重试。
-实际业务处理器应保持幂等，并使用邮件 ID 作为去重键。
+```bash
+curl --url smtp://127.0.0.1:1025 --noproxy '*' --crlf --max-time 10 \
+  --mail-from monitor@example.test \
+  --mail-rcpt ops@example.test \
+  --upload-file - <<'MAIL'
+From: monitor@example.test
+To: ops@example.test
+Subject: Demo alert
+Content-Type: text/plain; charset=utf-8
 
-## 停止并清理
+The integration works.
+MAIL
+```
+
+打开[收件箱](http://127.0.0.1:1080)，查看主题为 **Demo alert** 的邮件。
+在终端一的 `webhook` 服务日志中确认 Hook 已触发。脚本会打印 `event: email.received`、
+`title: Demo alert` 和 `message: The integration works.`。
+[配置编辑器](http://127.0.0.1:1080/webhooks) 可导入和校验 `owlmail.json`。
+修改配置文件后需重启 OwlMail 才能生效。
+
+## 停止和清理
+
+回到终端一按 Ctrl+C，在示例目录中执行以下命令。
 
 ```bash
 docker compose down
+unset OWLMAIL_WEBHOOK_SECRET
 ```
 
-示例未配置邮件数据卷，因此容器被移除后，捕获的邮件也会删除。如需持久化，
-请为 `/app/mail` 添加数据卷。
+示例没有配置持久邮件卷，移除容器后测试邮件也会丢失。如果之前停止了快速开始中的容器，
+请执行 `docker start owlmail` 并再次检查 `/readyz`。
 
-如果不使用容器，先在当前目录启动 `soulteary/webhook`：
+## 投递流程
+
+- [`owlmail.json`](owlmail.json) 指定 Compose 网络中的目标地址 `http://webhook:9000/hooks/owlmail`。
+  OwlMail 通过 POST 发送 JSON，每次请求超时为 5 秒。遇到网络错误或 HTTP 408、425、429、5xx
+  响应时，最多重试两次。实际接收端应使用 `X-OwlMail-Delivery-ID` 去重。
+- [`hooks.json.tmpl`](hooks.json.tmpl) 在执行 [`print-email.sh`](print-email.sh) 前，
+  会用 `X-OwlMail-Signature` 校验原始请求体。如果脚本未执行，请检查两端密钥是否一致、请求体
+  是否被修改。该兼容签名仅覆盖请求体，不能防止重放。新接收端应校验 `X-OwlMail-Signature-V2`，
+  拒绝过期时间戳和重复使用的 nonce。
+- `OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8` 将所有目标的并发 HTTP 请求总数限制为 8。
+  只有接收端能承受无限并发时才设为 `0`。
+
+## 不使用容器运行
+
+在隔离的测试主机上停止 Compose 服务，打开两个终端，均进入 `examples/webhooks/soulteary-webhook`
+目录。通过安全方式在两个终端的环境变量 `OWLMAIL_WEBHOOK_SECRET` 中设置相同的随机密钥。
+确认两个可执行文件都在 `PATH` 中，然后在第一个终端启动 WebHook。
 
 ```bash
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
 export OWLMAIL_WEBHOOK_COMMAND="$PWD/print-email.sh"
 export OWLMAIL_WEBHOOK_WORKDIR="$PWD"
 webhook -template -hooks hooks.json.tmpl -verbose -debug
 ```
 
-在另一个终端传入本机 Hook 地址、相同密钥和并发限制，再启动 OwlMail：
+在第二个终端启动 OwlMail。另开第三个终端，按前面的步骤检查就绪状态并发送测试邮件。
 
 ```bash
 export OWLMAIL_WEBHOOK_URL='http://127.0.0.1:9000/hooks/owlmail'
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
 export OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8
 owlmail -webhook-config owlmail.json
 ```
 
-示例将所有宿主机端口绑定到 `127.0.0.1`，在共享主机上不要移除此边界。
-生产环境中，HTTP 界面可以置于经过身份验证的反向代理之后，并应继续启用 OwlMail Web
-Basic Auth；但这不能保护 SMTP。请将 1025 端口限制在可信接口，或通过网络策略、防火墙
-或私有隧道进行隔离。同时保留 HMAC 校验，限制允许执行的命令路径、执行时间与并发，
-并避免记录完整邮件正文。
+## 升级与回滚
 
-[English](./README.md) ·
+先停止原有服务，保留共享密钥、字段映射和回环地址绑定。如果挂载了 `/app/mail` 邮件卷，
+请在停机时完整备份。OwlMail 0.16.0 沿用 0.15.5 的存储格式，应用回滚时恢复旧版镜像
+或可执行文件即可。详见 [0.16.0 升级兼容性和回滚](../../../docs/zh-CN/Release-0.16.0.md#升级兼容性和回滚)。
+
+带身份验证的 HTTP 反向代理可以保护 Web 界面，但不能保护 SMTP。请将 1025 端口绑定到可信接口，
+或通过网络策略、防火墙或私有隧道隔离。实际部署时请启用 Web Basic Auth，关闭调试日志，
+限制可执行命令路径和执行时间。
+
+[English](README.md) ·
 [Webhook 消息转发参考](../../../docs/zh-CN/Webhook-Forwarding.md) ·
 [WebHook 侧联动指南](https://github.com/soulteary/webhook/blob/main/docs/zh-CN/OwlMail-Integration.md)

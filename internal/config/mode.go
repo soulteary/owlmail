@@ -38,7 +38,7 @@ func ValidateMode(cfg *Config) error {
 	if cfg.MailMaxMessages < 0 || cfg.MailMaxDiskMB < 0 || int64(cfg.MailMaxDiskMB) > int64(^uint64(0)>>1)>>20 {
 		return errors.New("invalid multiuser global hard quota")
 	}
-	if cfg.MCPEnabled || cfg.MailDevRESTCompat || cfg.MailCatcherRESTCompat || cfg.DisableWeb {
+	if cfg.MCPEnabled || cfg.MCPExtraTools != "" || cfg.MailDevRESTCompat || cfg.MailCatcherRESTCompat || cfg.DisableWeb {
 		return errors.New("multiuser mode cannot enable MCP, REST compatibility or disable-web")
 	}
 	if cfg.S3Enabled || cfg.OutgoingHost != "" || cfg.AutoRelay || cfg.AutoRelayAddr != "" || cfg.AutoRelayRules != "" || cfg.WebhookConfig != "" || cfg.WebhookRedisURL != "" {

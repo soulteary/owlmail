@@ -310,6 +310,7 @@ type Config struct {
 	MailCatcherRESTCompat bool
 	MetricsEnabled        bool
 	MCPEnabled            bool
+	MCPExtraTools         string
 	MCPSessionTimeout     string
 	MCPShutdownTimeout    string
 	MCPAllowedOrigins     string
@@ -435,6 +436,7 @@ func DefaultConfig() *Config {
 		MailCatcherRESTCompat:       false,
 		MetricsEnabled:              false,
 		MCPEnabled:                  false,
+		MCPExtraTools:               "",
 		MCPSessionTimeout:           DefaultMCPSessionTimeout,
 		MCPShutdownTimeout:          DefaultMCPShutdownTimeout,
 		MCPAllowedOrigins:           "",
@@ -536,6 +538,7 @@ type FlagRefs struct {
 	MailCatcherRESTCompat       *bool
 	MetricsEnabled              *bool
 	MCPEnabled                  *bool
+	MCPExtraTools               *string
 	MCPSessionTimeout           *string
 	MCPShutdownTimeout          *string
 	MCPAllowedOrigins           *string
@@ -645,7 +648,8 @@ func DefineFlagsWithDefaults(fs *flag.FlagSet, cfg *Config) *FlagRefs {
 		MailDevRESTCompat:           fs.Bool("maildev-rest-compat", cfg.MailDevRESTCompat, "Enable the optional MailDev REST compatibility facade under /api"),
 		MailCatcherRESTCompat:       fs.Bool("mailcatcher-rest-compat", cfg.MailCatcherRESTCompat, "Enable the optional MailCatcher REST compatibility facade under /messages"),
 		MetricsEnabled:              fs.Bool("metrics-enabled", cfg.MetricsEnabled, "Expose Prometheus metrics at /metrics"),
-		MCPEnabled:                  fs.Bool("mcp-enabled", cfg.MCPEnabled, "Enable the read-only MCP Streamable HTTP endpoint"),
+		MCPEnabled:                  fs.Bool("mcp-enabled", cfg.MCPEnabled, "Enable the MCP Streamable HTTP endpoint (read-only by default)"),
+		MCPExtraTools:               fs.String("mcp-extra-tools", cfg.MCPExtraTools, "Comma-separated extra HTTP MCP tools: get_attachment, check_email, mark_email_read, delete_email (empty by default)"),
 		MCPSessionTimeout:           fs.String("mcp-session-timeout", cfg.MCPSessionTimeout, "Idle timeout for legacy MCP sessions and upper bound for waits"),
 		MCPShutdownTimeout:          fs.String("mcp-shutdown-timeout", cfg.MCPShutdownTimeout, "Maximum time to close MCP work during shutdown"),
 		MCPAllowedOrigins:           fs.String("mcp-allowed-origins", cfg.MCPAllowedOrigins, "Comma-separated extra browser origins accepted on /mcp; \"*\" disables origin validation"),
@@ -763,6 +767,7 @@ func ResolveConfig(fs *flag.FlagSet, refs *FlagRefs) *Config {
 		MailCatcherRESTCompat: resolveBoolWithFlag(fs, "mailcatcher-rest-compat", "OWLMAIL_MAILCATCHER_REST_COMPAT", *refs.MailCatcherRESTCompat),
 		MetricsEnabled:        resolveBoolWithFlag(fs, "metrics-enabled", "OWLMAIL_METRICS_ENABLED", *refs.MetricsEnabled),
 		MCPEnabled:            resolveBoolWithFlag(fs, "mcp-enabled", "OWLMAIL_MCP_ENABLED", *refs.MCPEnabled),
+		MCPExtraTools:         resolveStringWithFlag(fs, "mcp-extra-tools", "OWLMAIL_MCP_EXTRA_TOOLS", *refs.MCPExtraTools),
 		MCPSessionTimeout:     resolveStringWithFlag(fs, "mcp-session-timeout", "OWLMAIL_MCP_SESSION_TIMEOUT", *refs.MCPSessionTimeout),
 		MCPShutdownTimeout:    resolveStringWithFlag(fs, "mcp-shutdown-timeout", "OWLMAIL_MCP_SHUTDOWN_TIMEOUT", *refs.MCPShutdownTimeout),
 		MCPAllowedOrigins:     resolveStringWithFlag(fs, "mcp-allowed-origins", "OWLMAIL_MCP_ALLOWED_ORIGINS", *refs.MCPAllowedOrigins),

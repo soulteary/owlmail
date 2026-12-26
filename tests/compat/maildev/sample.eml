@@ -1,0 +1,43 @@
+From: Sample Sender <sender@example.test>
+To: Test Inbox <qa@example.test>
+Reply-To: Test Help <help@example.test>
+Date: Tue, 01 Dec 2026 10:00:00 +0000
+Subject: =?UTF-8?B?5L2g5aW9?=
+Message-ID: <fixture@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="inner"
+
+--inner
+Content-Type: text/plain; charset=UTF-8
+
+Fixture plain text.
+--inner
+Content-Type: text/html; charset=UTF-8
+
+<p>Fixture HTML.</p><img src="cid:pixel@example.test" alt="pixel">
+--inner--
+--outer
+Content-Type: image/gif; name="pixel.gif"
+Content-ID: <pixel@example.test>
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="pixel.gif"
+
+R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==
+--outer
+Content-Type: text/plain; name="same.txt"
+Content-ID: <one@example.test>
+Content-Disposition: attachment; filename="same.txt"
+Content-Transfer-Encoding: base64
+
+Zmlyc3QK
+--outer
+Content-Type: text/plain; name="same.txt"
+Content-ID: <two@example.test>
+Content-Disposition: attachment; filename="same.txt"
+Content-Transfer-Encoding: base64
+
+c2Vjb25kCg==
+--outer--

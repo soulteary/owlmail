@@ -1414,6 +1414,48 @@ async function notifyBrowserForEmail(email) {
     }
 }
 
+// Drop private data and invalidate outstanding list/detail reads together.
+// Keep the identity marker so a retry by a different user still forces a reload.
+function clearMultiuserMailbox() {
+    clearPersonalMailboxStatus();
+    emailListRequestSequence += 1;
+    emailListActiveSequence = null;
+    mailboxRefreshAfterLoad = false;
+    pendingMultiuserRefresh = null;
+    state.emails = [];
+    state.total = 0;
+    state.currentPage = 0;
+    state.searchQuery = '';
+    mailboxFilters = {};
+    const search = document.getElementById('searchInput');
+    if (search) search.value = '';
+    selectedMailIDs.clear();
+    clearEmailSelection('replace');
+    renderMailboxTools({ preserveDraft: false });
+    updateEmailCount();
+    updatePagination();
+}
+
+function mailboxIdentityUnavailable() {
+    clearMultiuserMailbox();
+    multiuserPollFailures = Math.min(multiuserPollFailures + 1, 4);
+    personalMailboxStatus = { mailbox_state: 'unavailable' };
+    renderPersonalMailboxStatus();
+}
+
+// Bound both the response and body read. A stalled preview must not prevent
+// the next identity check or a queued manual refresh.
+async function fetchMultiuserJSON(path, isCurrent = () => true) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const response = await fetch(API_BASE + path, { cache: 'no-store', signal: controller.signal });
+        if (isCurrent()) return await handleAPIResponse(response);
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
 // Validate every protected response, including raw source and inspection calls.
 function validateMultiuserResponse(response, expectsJSON = false) {
     if (!MULTIUSER_MODE) return;
@@ -1423,17 +1465,9 @@ function validateMultiuserResponse(response, expectsJSON = false) {
         (response.ok && (!identity || (expectsJSON && mediaType !== 'application/json'))) ||
         (identity && multiuserResponseIdentity && identity !== multiuserResponseIdentity)) {
         multiuserAuthExpired = true;
-        if (typeof clearPersonalMailboxStatus === 'function') clearPersonalMailboxStatus();
-        emailListRequestSequence += 1;
-        emailListActiveSequence = null;
-        mailboxRefreshAfterLoad = false;
         if (multiuserPollTimer !== null) clearTimeout(multiuserPollTimer);
-        state.emails = [];
-        state.total = 0;
-        selectedMailIDs.clear();
-        clearEmailSelection('replace');
-        renderEmailList();
-        updateEmailCount();
+        multiuserPollTimer = null;
+        clearMultiuserMailbox();
         if (identity && multiuserResponseIdentity && identity !== multiuserResponseIdentity && typeof window.location.reload === 'function') window.location.reload();
         renderSessionExpiry();
         throw new Error(t('sessionExpired'));
@@ -1444,10 +1478,6 @@ function validateMultiuserResponse(response, expectsJSON = false) {
 // Helper function to handle API errors
 async function handleAPIResponse(response) {
     validateMultiuserResponse(response, true);
-    if (MULTIUSER_MODE) {
-        if (response.ok) multiuserPollFailures = 0;
-        else multiuserPollFailures = Math.min(multiuserPollFailures + 1, 4);
-    }
 
     const contentType = response.headers.get('content-type');
     const isJSON = contentType && contentType.includes('application/json');
@@ -1490,11 +1520,13 @@ const API = {
         for (const [key, value] of Object.entries(filters)) {
             if (value !== '') params.set(key, value);
         }
+        if (MULTIUSER_MODE) return fetchMultiuserJSON(`/emails/preview?${params}`);
         const response = await fetch(`${API_BASE}/emails/preview?${params}`);
         return await handleAPIResponse(response);
     },
 
     async getEmail(id) {
+        if (MULTIUSER_MODE) return fetchMultiuserJSON(`/emails/${id}`);
         const response = await fetch(`${API_BASE}/emails/${id}`);
         return await handleAPIResponse(response);
     },
@@ -2253,15 +2285,13 @@ function renderPersonalMailboxStatus() {
 async function loadPersonalMailboxStatus(sequence) {
     if (!MULTIUSER_MODE) return;
     try {
-        const response = await fetch(`${API_BASE}/me/mailbox`);
-        const data = await handleAPIResponse(response);
+        const data = await fetchMultiuserJSON('/me/mailbox');
         if (sequence !== emailListRequestSequence || multiuserAuthExpired) return;
         personalMailboxStatus = data;
         renderPersonalMailboxStatus();
     } catch (error) {
         if (sequence === emailListRequestSequence && !multiuserAuthExpired) {
-            personalMailboxStatus = { mailbox_state: 'unavailable' };
-            renderPersonalMailboxStatus();
+            mailboxIdentityUnavailable();
         }
         throw error;
     }
@@ -2307,7 +2337,7 @@ async function loadEmails({ background = false } = {}) {
         if (!background) showLoading('emailList');
         if (MULTIUSER_MODE) {
             await loadPersonalMailboxStatus(sequence);
-            if (sequence !== emailListRequestSequence || multiuserAuthExpired) return;
+            if (sequence !== emailListRequestSequence || multiuserAuthExpired || (background && document.hidden)) return;
         }
         const data = await API.getEmailPreviews(
             state.currentPage * state.pageSize,
@@ -2316,6 +2346,8 @@ async function loadEmails({ background = false } = {}) {
             mailboxFilters
         );
         if (sequence !== emailListRequestSequence) return;
+        // Count a poll once. A successful identity check alone cannot reset backoff.
+        if (MULTIUSER_MODE) multiuserPollFailures = 0;
         const previews = data.previews || [];
         const remaining = previews.filter(email => !knownDeletedMailIDs.has(email.id));
         state.total = Math.max(0, (data.total || 0) - (previews.length - remaining.length));
@@ -3342,43 +3374,50 @@ function startMultiuserPolling() {
         });
         refreshButton.parentElement.appendChild(toggle);
     }
+    let visibilityGeneration = 0;
     function schedule(immediate = false) {
         if (!multiuserPollingEnabled || multiuserAuthExpired || document.hidden || multiuserPollTimer !== null) return;
         multiuserPollTimer = setTimeout(async () => {
             multiuserPollTimer = null;
             if (!multiuserPollingEnabled || multiuserAuthExpired || document.hidden) return;
-            if (emailListActiveSequence === null && !mailboxBatchBusy) {
+            const generation = visibilityGeneration;
+            if ((immediate || emailListActiveSequence === null) && !mailboxBatchBusy) {
                 const scroll = document.getElementById('emailList')?.scrollTop;
                 try { await loadEmails({ background: true }); }
                 catch (_) { multiuserPollFailures = Math.min(multiuserPollFailures + 1, 4); }
                 const list = document.getElementById('emailList');
                 if (list && scroll !== undefined) list.scrollTop = scroll;
             }
-            schedule();
+            // Only the current foreground cycle owns the next poll timer.
+            if (generation === visibilityGeneration) schedule();
         }, multiuserPollDelay(immediate));
     }
     // A restored document must not display another session's cached mailbox.
     window.addEventListener('pageshow', event => {
         if (!event.persisted) return;
         multiuserAuthExpired = true;
-        if (typeof clearPersonalMailboxStatus === 'function') clearPersonalMailboxStatus();
-        state.emails = [];
-        state.total = 0;
-        selectedMailIDs.clear();
-        clearEmailSelection('replace');
-        renderEmailList();
-        updateEmailCount();
+        clearMultiuserMailbox();
         window.location.reload();
     });
-    document.addEventListener('visibilitychange', () => {
+    // Keep the selection for a verified return, but never paint it while the
+    // foreground identity check is pending, even with auto-refresh disabled.
+    document.documentElement.hidden = Boolean(document.hidden);
+    document.addEventListener('visibilitychange', async () => {
+        const generation = ++visibilityGeneration;
         if (multiuserPollTimer !== null) clearTimeout(multiuserPollTimer);
         multiuserPollTimer = null;
-        if (!document.hidden && !multiuserAuthExpired) {
-            // Validate the session before a resumed mailbox response can render.
-            fetch(`${API_BASE}/settings`, { cache: 'no-store' })
-                .then(handleAPIResponse)
-                .then(() => schedule(true))
-                .catch(() => { if (!multiuserAuthExpired) schedule(); });
+        document.documentElement.hidden = true;
+        if (document.hidden) return;
+        try {
+            if (multiuserAuthExpired) return;
+            await fetchMultiuserJSON('/settings', () => generation === visibilityGeneration);
+            if (generation === visibilityGeneration) schedule(true);
+        } catch {
+            if (generation !== visibilityGeneration || multiuserAuthExpired) return;
+            mailboxIdentityUnavailable();
+            schedule();
+        } finally {
+            if (generation === visibilityGeneration) document.documentElement.hidden = false;
         }
     });
     schedule();

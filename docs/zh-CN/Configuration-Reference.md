@@ -2,7 +2,7 @@
 
 [English](../en/Configuration-Reference.md) · [简体中文](./Configuration-Reference.md)
 
-本页列出 OwlMail **0.15.3** 的参数、环境变量别名和内置默认值，包括 `-disable-web` SMTP-only 模式。安装方式见
+本页说明 OwlMail **0.16.0** 的配置。安装方式见
 [README 快速开始](../../README.zh-CN.md#快速开始收到第一封邮件)。
 
 ## 配置优先级
@@ -10,6 +10,17 @@
 命令行优先于已支持的 MailDev 环境变量别名，其次是 OwlMail 环境变量、平面
 YAML / JSON 配置文件和内置默认值。文件键名使用去掉开头 `-` 的参数名。
 示例和启动行为见[运维指南](./Operations.md)。
+
+## 多人参数的适用范围
+
+正常程序默认使用 `standalone`，即便离线配置检查通过，也会拒绝 `-mode multiuser`。
+`doctor` 不改变门禁。下表中的实验参数用于[隔离候选验收](Multiuser-Candidate.md)。
+候选环境需要可信代理、稳定命名空间、明确的认领策略、系统 SMTP 账号文件、许可域、TLS 和加密后认证。
+邮件目录与控制库使用分开的绝对路径。多人环境禁用 MCP、REST 兼容层、S3、Relay 和 Webhook。
+
+`-multiuser-*` 和 `-pending-*` 仅用于[候选环境的配额与清理](Multiuser-Operations.md#配额与保留配置)，
+这些值必须为正，不影响单机保留策略。使用 `verified-email` 时，已验证地址的待认领邮件可归入个人邮箱。
+使用 `explicit-history` 时，新邮件进入个人邮箱，历史邮件仍单独保留。
 
 ## 参数与环境变量
 
@@ -30,14 +41,15 @@ YAML / JSON 配置文件和内置默认值。文件键名使用去掉开头 `-` 
 | `-base-pathname` | `MAILDEV_BASE_PATHNAME` / `OWLMAIL_BASE_PATHNAME` | - | URL 子路径前缀，例如 `/owlmail`；默认仍为根路径 |
 | `-maildev-rest-compat` | `OWLMAIL_MAILDEV_REST_COMPAT` | false | 显式启用 MailDev `/api` REST 兼容 facade；仍不支持 Socket.IO |
 | `-metrics-enabled` | `OWLMAIL_METRICS_ENABLED` | false | 在跟随基础路径的 `/metrics` 端点暴露 Prometheus 指标；配置 Web Basic Auth 后同样受其保护 |
-| `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | 在 `/mcp` 启用只读 MCP Streamable HTTP 端点 |
+| `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | 在 `/mcp` 启用 MCP Streamable HTTP 端点，默认只读。 |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.16.0 支持在启用认证的单机 HTTP 服务上逐项开启只读工具 `get_attachment`、`check_email` 和写工具 `mark_email_read`、`delete_email`。多个名称用逗号分隔。见 [MCP 参考](./MCP-Reference.md#http-扩展工具配置)。 |
 | `-mcp-session-timeout` | `OWLMAIL_MCP_SESSION_TIMEOUT` | 30m | 关闭空闲旧版 MCP 会话并限制 wait |
 | `-mcp-shutdown-timeout` | `OWLMAIL_MCP_SHUTDOWN_TIMEOUT` | 5s | 关闭时清理 MCP 工作的期限 |
 | `-mcp-allowed-origins` | `OWLMAIL_MCP_ALLOWED_ORIGINS` | - | 除 OwlMail 自身来源外,`/mcp` 额外接受的浏览器来源;`*` 关闭来源校验 |
 | `-mail-directory` | `MAILDEV_MAIL_DIRECTORY` / `OWLMAIL_MAIL_DIR` | - | 邮件存储目录 |
-| `-mail-retention-days` | `OWLMAIL_MAIL_RETENTION_DAYS` | 0 | 删除超过 N 天的邮件；`0` 表示不限 Multiuser rejects nonzero values; use pending-retention-days. |
-| `-mail-max-messages` | `OWLMAIL_MAIL_MAX_MESSAGES` | 0 | 最大邮件封数；`0` 表示不限 Multiuser: hard admission only; 0 selects 100000 messages, without personal eviction. |
-| `-mail-max-disk-mb` | `OWLMAIL_MAIL_MAX_DISK_MB` | 0 | 邮箱最大磁盘 MiB；`0` 表示不限 Multiuser: hard admission only; 0 selects 10240 MiB, without personal eviction. |
+| `-mail-retention-days` | `OWLMAIL_MAIL_RETENTION_DAYS` | 0 | 单机邮件保留天数，`0` 表示不限。多人候选要求此值为 `0`，待认领邮件使用 `-pending-retention-days` |
+| `-mail-max-messages` | `OWLMAIL_MAIL_MAX_MESSAGES` | 0 | 邮件总数上限。设为 `0` 时，单机不限，多人候选全实例限 100000 封。多人超限时拒收新邮件，保留已有邮件 |
+| `-mail-max-disk-mb` | `OWLMAIL_MAIL_MAX_DISK_MB` | 0 | 本地容量上限（MiB）。设为 `0` 时，单机不限，多人候选全实例限 10240 MiB。多人超限时拒收新邮件，保留已有邮件 |
 | `-mail-cleanup-interval` | `OWLMAIL_MAIL_CLEANUP_INTERVAL` | 1h | 后台保留策略清理间隔 |
 | `-mail-index-path` | `OWLMAIL_MAIL_INDEX_PATH` | - | 可选的 SQLite 邮箱查询索引路径；索引可重建，EML 文件仍是权威数据源 |
 | `-s3-enabled` | `OWLMAIL_S3_ENABLED` | false | 将解析后的附件存入 S3 兼容对象存储 |
@@ -87,24 +99,24 @@ YAML / JSON 配置文件和内置默认值。文件键名使用去掉开头 `-` 
 | `-smtps-port` | `OWLMAIL_SMTPS_PORT` | 465 | 启用 TLS 时隐式 TLS（SMTPS）监听端口；设为 `0` 则不启动 SMTPS 监听 |
 | `-log-level` | `MAILDEV_VERBOSE` / `MAILDEV_SILENT` / `OWLMAIL_LOG_LEVEL` | normal | 日志级别 |
 | `-mailcatcher-rest-compat` | `OWLMAIL_MAILCATCHER_REST_COMPAT` | false | 启用可选的 MailCatcher REST 兼容接口 |
-| `-multiuser-max-pending` | `OWLMAIL_MULTIUSER_MAX_PENDING` | 1000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-rcpt-per-minute` | `OWLMAIL_MULTIUSER_RCPT_PER_MINUTE` | 60 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-auth-per-minute` | `OWLMAIL_MULTIUSER_AUTH_PER_MINUTE` | 120 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-messages` | `OWLMAIL_MULTIUSER_MAX_MESSAGES` | 10000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-disk-mb` | `OWLMAIL_MULTIUSER_MAX_DISK_MB` | 1024 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-retention-days` | `OWLMAIL_PENDING_RETENTION_DAYS` | 7 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-empty-retention-hours` | `OWLMAIL_PENDING_EMPTY_RETENTION_HOURS` | 24 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-cleanup-interval` | `OWLMAIL_PENDING_CLEANUP_INTERVAL` | 1h | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-mode` | `OWLMAIL_MODE` | standalone | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-namespace` | `OWLMAIL_IDENTITY_NAMESPACE` | main | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-trusted-proxies` | `OWLMAIL_IDENTITY_TRUSTED_PROXIES` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-subject-header` | `OWLMAIL_IDENTITY_SUBJECT_HEADER` | X-Auth-User | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-email-header` | `OWLMAIL_IDENTITY_EMAIL_HEADER` | X-Auth-Email | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-verified-header` | `OWLMAIL_IDENTITY_VERIFIED_HEADER` | X-Auth-Email-Verified | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-claim-policy` | `OWLMAIL_CLAIM_POLICY` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-control-database` | `OWLMAIL_CONTROL_DATABASE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-system-smtp-accounts-file` | `OWLMAIL_SYSTEM_SMTP_ACCOUNTS_FILE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-recipient-allowed-domains` | `OWLMAIL_RECIPIENT_ALLOWED_DOMAINS` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
+| `-multiuser-max-pending` | `OWLMAIL_MULTIUSER_MAX_PENDING` | 1000 | 全实例待认领邮箱数量上限，只计入仍有待认领路由的邮箱 |
+| `-multiuser-rcpt-per-minute` | `OWLMAIL_MULTIUSER_RCPT_PER_MINUTE` | 60 | 每个已认证系统账号每分钟允许的 RCPT 尝试次数，重复请求也计数 |
+| `-multiuser-auth-per-minute` | `OWLMAIL_MULTIUSER_AUTH_PER_MINUTE` | 120 | 整个实例每分钟允许的 SMTP AUTH 尝试次数 |
+| `-multiuser-max-messages` | `OWLMAIL_MULTIUSER_MAX_MESSAGES` | 10000 | 每个邮箱已提交的邮件数量上限 |
+| `-multiuser-max-disk-mb` | `OWLMAIL_MULTIUSER_MAX_DISK_MB` | 1024 | 每个邮箱的容量上限（MiB），包括 EML、归属元数据和解码附件 |
+| `-pending-retention-days` | `OWLMAIL_PENDING_RETENTION_DAYS` | 7 | 待认领邮件保留天数，从服务器收信时算起 |
+| `-pending-empty-retention-hours` | `OWLMAIL_PENDING_EMPTY_RETENTION_HOURS` | 24 | 空的待认领邮箱在停用前的保留小时数 |
+| `-pending-cleanup-interval` | `OWLMAIL_PENDING_CLEANUP_INTERVAL` | 1h | 待认领邮箱两轮清理之间的时间间隔 |
+| `-mode` | `OWLMAIL_MODE` | standalone | 运行模式。正常程序仅支持 `standalone`，启动时拒绝 `multiuser` |
+| `-identity-namespace` | `OWLMAIL_IDENTITY_NAMESPACE` | main | 与上游主体标识共同确定邮箱所有者的固定命名空间 |
+| `-identity-trusted-proxies` | `OWLMAIL_IDENTITY_TRUSTED_PROXIES` | - | 受信任的直连代理地址段，使用逗号分隔的 CIDR 前缀 |
+| `-identity-subject-header` | `OWLMAIL_IDENTITY_SUBJECT_HEADER` | X-Auth-User | 代理传递稳定上游主体标识的请求头 |
+| `-identity-email-header` | `OWLMAIL_IDENTITY_EMAIL_HEADER` | X-Auth-Email | 代理传递待绑定邮箱地址的请求头 |
+| `-identity-verified-header` | `OWLMAIL_IDENTITY_VERIFIED_HEADER` | X-Auth-Email-Verified | 代理传递邮箱验证结果的请求头，值为 `true` 表示已验证该地址 |
+| `-claim-policy` | `OWLMAIL_CLAIM_POLICY` | - | 已验证地址的历史邮件认领策略，必须明确选择 `verified-email` 或 `explicit-history` |
+| `-control-database` | `OWLMAIL_CONTROL_DATABASE` | - | SQLite 控制库的绝对路径，须位于邮件目录之外 |
+| `-system-smtp-accounts-file` | `OWLMAIL_SYSTEM_SMTP_ACCOUNTS_FILE` | - | 定义 SMTP 系统账号、密码哈希和许可域的 YAML 文件 |
+| `-recipient-allowed-domains` | `OWLMAIL_RECIPIENT_ALLOWED_DOMAINS` | - | 实例允许的收件域名列表，使用逗号分隔，系统账号的许可域须在此范围内 |
 | `-config` | `OWLMAIL_CONFIG_FILE` | - | 启动时读取 YAML 或 JSON 配置文件；命令行和环境变量优先 |
 | `-listen-info-file` | `OWLMAIL_LISTEN_INFO_FILE` | - | 将实际监听地址原子写入私有 JSON 文件；每个实例使用独立路径 |
 | `-log-format` | `OWLMAIL_LOG_FORMAT` | console | 日志输出格式：`console` 或 `json` |

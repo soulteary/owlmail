@@ -29,20 +29,26 @@ JSON，按照文档中的目标限制进行校验，并复制或下载规范化�
 }
 ```
 
-保存配置，并在启动时传给 OwlMail：
+将配置保存为 `webhooks.json`。在本机端口 18080 启动[测试接收器](../../examples/webhooks/README.zh-CN.md)。
+确认端口 1025 和 1080 空闲，再使用[本机二进制](../../README.zh-CN.md#使用二进制)和独立邮件目录启动服务。
 
 ```bash
-./owlmail -webhook-config ./webhooks.json -webhook-max-concurrency 8
+./owlmail -mail-directory ./mail -webhook-config ./webhooks.json -webhook-max-concurrency 8
 ```
 
-也可以使用等价的环境变量：
+在 Docker 中，`127.0.0.1` 指向 OwlMail 容器自身。请使用同一网络中接收器的服务名，
+并以只读方式挂载配置文件。参见 [Compose 示例](../../examples/webhooks/soulteary-webhook/README.zh-CN.md)。
+
+本机运行时也可以在启动 OwlMail 前设置以下等价环境变量。
 
 ```bash
+export OWLMAIL_MAIL_DIR=./mail
 export OWLMAIL_WEBHOOK_CONFIG=./webhooks.json
 export OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8
 ```
 
-如需持久且可跨重启恢复的交接，可配置 Redis 6.2 或更高版本：
+如需在队列接收任务后仍能跨重启恢复，请使用持久邮件目录和开启持久化的 Redis 6.2 或更高版本。
+以下示例要求 OwlMail 进程能解析主机名 `redis`。
 
 ```bash
 export OWLMAIL_WEBHOOK_REDIS_URL=redis://redis:6379/0
@@ -53,7 +59,7 @@ export OWLMAIL_WEBHOOK_SHUTDOWN_TIMEOUT=15s
 没有设置参数或环境变量时，Webhook 转发保持关闭。配置只在启动时校验一次；
 修改文件后需要重启 OwlMail。
 
-建议默认值允许同时投递 8 封邮件。仅当所有接收端可信、响应足够快且入口负载
+所有目标默认共用 8 个并发 HTTP 请求名额。仅当所有接收端可信、响应足够快且入口负载
 可控时，才使用 `-webhook-max-concurrency 0`（或把环境变量设为 `0`）取消限制。
 
 ## 选择可运行示例
@@ -212,10 +218,20 @@ SMTP `DATA` 命令只等待本地 outbox 同步提交，不等待 Redis append�
 解析后的地址只包含邮箱地址，不包含显示名称。`.Headers` 的值可能是字符串、数组
 或其他解析类型，因此应通过 `json` 传递，不要假设所有值都是字符串。
 
-把邮件内容写进 JSON 时，应始终使用 `json`：
+使用 `json` 转义邮件内容。将以下配置保存为 `webhooks.json` 并重启服务后，
+OwlMail 会向本机接收器发送主题和纯文本正文的前 4000 个 Unicode 码点。
 
 ```json
-"bodyTemplate": "{\"title\":{{ json .Subject }},\"message\":{{ json (truncate .Text 4000) }}}"
+{
+  "version": 1,
+  "targets": [
+    {
+      "name": "local-receiver",
+      "url": "http://127.0.0.1:18080/owlmail",
+      "bodyTemplate": "{\"title\":{{ json .Subject }},\"message\":{{ json (truncate .Text 4000) }}}"
+    }
+  ]
+}
 ```
 
 未配置模板时，默认发送：
@@ -270,19 +286,25 @@ SMTP `DATA` 命令只等待本地 outbox 同步提交，不等待 Redis append�
 
 ## 发送到 `soulteary/webhook`
 
-可运行示例会同时启动两个项目，验证 HMAC，把请求字段映射为环境变量，并执行
-一个可以直接观察结果的演示命令：
+[Compose 示例](../../examples/webhooks/soulteary-webhook/compose.yaml)固定使用
+`ghcr.io/soulteary/owlmail:0.16.0` 和 `soulteary/webhook:runner-7.3.4`。
+先停止上文启动的本机进程，或用 `docker stop owlmail` 停止快速开始中的容器，
+释放端口 `1025` 和 `1080`，确认 `9000` 也空闲。示例使用绑定挂载，容器引擎需要能读取示例目录。
+准备好 Bash、OpenSSL 和 Docker Compose，在仓库根目录执行以下命令。
 
 ```bash
-cd examples/webhooks/soulteary-webhook
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
-docker compose up --build
+cd examples/webhooks/soulteary-webhook &&
+export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)" &&
+test -n "$OWLMAIL_WEBHOOK_SECRET" &&
+docker compose up
 ```
 
-发送测试邮件和查看结果的步骤见[完整联动指南](../../examples/webhooks/soulteary-webhook/README.zh-CN.md)。
+保持 Compose 运行，在第二个终端按[完整联动指南](../../examples/webhooks/soulteary-webhook/README.zh-CN.md)
+检查 `/readyz`、发送测试邮件并查看结果。本例先通过 `X-OwlMail-Signature` 校验原始请求体，
+再把 JSON 字段传给 `print-email.sh`。该兼容签名仅覆盖请求体，不能防止重放。
 
-手动部署时，把目标地址设置为
-[`soulteary/webhook`](https://github.com/soulteary/webhook) 提供的 Hook 地址：
+手动部署时，请把下方 URL 换成 [`soulteary/webhook`](https://github.com/soulteary/webhook)
+提供的 Hook 地址。示例中的主机名 `webhook` 假定两个容器位于同一网络。
 
 ```json
 {

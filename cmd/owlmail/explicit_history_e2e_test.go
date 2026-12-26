@@ -133,7 +133,12 @@ func (f *explicitHistoryFixture) list(t *testing.T, subject string, verified boo
 
 func (f *explicitHistoryFixture) smtpRCPT(t *testing.T) *smtp.Client {
 	t.Helper()
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(f.server.GetPort())), 3*time.Second)
+	return historyRecipient(t, f.server, "recycled@example.com")
+}
+
+func historyRecipient(t *testing.T, server *mailserver.MailServer, recipient string) *smtp.Client {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(server.GetPort())), 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +162,7 @@ func (f *explicitHistoryFixture) smtpRCPT(t *testing.T) *smtp.Client {
 	if err = client.Mail("phorge@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err = client.Rcpt("recycled@example.com"); err != nil {
+	if err = client.Rcpt(recipient); err != nil {
 		t.Fatal(err)
 	}
 	return client

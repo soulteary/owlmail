@@ -16,6 +16,11 @@ bun x playwright test --config playwright.config.js
 
 `OWLMAIL_BINARY` may point to an absolute alternative binary path. The standalone
 suite keeps its own SMTP/Web ports and uses a fresh temporary mail directory.
+The quick start tests use curl with SMTP support to submit the sample message
+from each [README translation](../docs/readme-locales.js) in turn.
+They check the API and rendered message with the binary under test, using the
+suite's private listener addresses. They do not run shell commands from Markdown
+or start a Docker image.
 
 ## Multiuser component suite
 

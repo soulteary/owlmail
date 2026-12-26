@@ -44,7 +44,8 @@ func TestMultiuserModeGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, mutate := range []func(*Config){
-		func(c *Config) { c.MCPEnabled = true }, func(c *Config) { c.WebPassword = "bad" },
+		func(c *Config) { c.MCPEnabled = true }, func(c *Config) { c.MCPExtraTools = "check_email" },
+		func(c *Config) { c.WebPassword = "bad" },
 		func(c *Config) { c.SMTPUser = "gorge" }, func(c *Config) { c.SMTPAuthRequireTLS = false },
 		func(c *Config) { c.ClaimPolicy = "" }, func(c *Config) { c.IdentityTrustedProxies = "0.0.0.0/0" },
 	} {

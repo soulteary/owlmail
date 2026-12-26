@@ -4,6 +4,11 @@
 
 发布提交 `39e3ced315a027f6e5938146387179fa683fe7b1` 的 [CI](https://github.com/soulteary/owlmail/actions/runs/41457095521)、[Docker/Linux amd64 验证](https://github.com/soulteary/owlmail/actions/runs/41457095598) 和 [Release](https://github.com/soulteary/owlmail/actions/runs/41459011723) 已成功；后文 Podman/macOS 记录描述对应本地环境，不替代或否认后续远程结果。正式多人版本仍需真实 T02/T16 与正常二进制 T17 验收，见[当前进度](Multiuser-Progress.md)和[发布检查单](../en/Multiuser-Release-Readiness.md)。
 
+## 2026-12-26 候选补充
+
+当前 [OpenAPI](../../openapi/multiuser.json) 包含 26 个路径、28 个操作。候选进程逐项调用校验见
+[验收记录](Multiuser-Candidate.md)。下文的计数与容器结论保留原验证日期的范围。
+
 ## 模式化 OpenAPI
 
 新增 `openapi/multiuser.json` / `multiuser.yaml`，25 个路径、27 个操作，精确覆盖多人 versioned 白名单。旧 `openapi/openapi.json` / `openapi.yaml` 保持不变。

@@ -1,743 +1,250 @@
 # OwlMail
 
-> OwlMail 0.15.6 supports standalone operation by default. Normal binaries retain the multiuser startup gate; test fixtures are not linked into release binaries or normal container images. Artifact availability and verification follow the release workflow.
+OwlMail は SMTP メールをローカルで受信します。ブラウザーで内容を確認し、CI やコーディングエージェントで配信を検証できます。
 
+[![Go Test Coverage](.github/coverage.svg)](.github/go-test-report.md) [![Go Report Card](.github/goreportcard.svg)](.github/goreportcard-report.md) [![Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-> 🦉 開発、CI、自動化、コーディング Agent のためのセルフホスト型 AI ネイティブ・メールテストゲートウェイ。
+[English](README.md) · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-[![Go Test Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Go Version](https://img.shields.io/badge/Go-1.27.3+-00ADD8?style=flat&logo=go)](https://go.dev/) [![Latest Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![MailDev Workflows](https://img.shields.io/badge/MailDev-Workflow%20Compatibility-blue.svg)](./docs/ja/Comparison-and-Migration.md)
+[クイックスタート](#クイックスタート最初のメールを受信する) · [接続先](#ローカルの接続先) · [バージョン](#バージョンを選ぶ) · [ブラウザー](#ブラウザーでメールを確認する) · [CI テスト](#ci-で受信を待ち検証して削除する) · [AI と MCP](#ai-エージェントと-mcp) · [MailDev からの移行](#maildev-または-mailcatcher-から移行する) · [インストール](#インストールと基本設定) · [ドキュメント](#ドキュメントとフィードバック)
 
-## 🌍 Languages / 语言 / Sprachen / Langues / Lingue / 言語 / 언어
+## クイックスタート：最初のメールを受信する
 
-- [English](README.md) | [简体中文](README.zh-CN.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+Docker、Bash、SMTP 対応の curl 7.71 以降を用意してください。この例では両方のポートをループバックだけに公開します。ログインは不要です。
 
----
+### 1. OwlMail を起動する
 
-OwlMail はアプリケーションメールを実際の受信箱へ届く前に捕捉し、決定論的で
-検証可能なテストデータに変換します。開発者は Web UI、テストはバージョン化
-REST API と OpenAPI、自動化は永続イベント、AI Agent は境界が明確な読み取り
-専用 MCP を利用できます。
+ホストのポート `1025` と `1080` が空いていることを確認してください。初回は未使用のコンテナ名と新しいボリュームを使います。
 
-| 利用者 | インターフェース | 代表的なワークフロー |
+```bash
+docker run -d --name owlmail \
+  -p 127.0.0.1:1025:1025 \
+  -p 127.0.0.1:1080:1080 \
+  -v owlmail-data:/app/mail \
+  ghcr.io/soulteary/owlmail:0.16.0
+```
+
+コンテナが起動したら、メールを送る前に `/readyz` が `HTTP 200` を返すことを確認します。
+
+```bash
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
+```
+
+### 2. テストメールを送る
+
+```bash
+curl --url smtp://127.0.0.1:1025 --noproxy '*' --crlf --max-time 10 \
+  --mail-from sender@example.test \
+  --mail-rcpt developer@example.test \
+  --upload-file - <<'MAIL'
+From: sender@example.test
+To: developer@example.test
+Subject: Hello OwlMail
+Content-Type: text/plain; charset=utf-8
+
+Your test code is 123456.
+MAIL
+```
+
+### 3. 受信箱を開く
+
+[http://127.0.0.1:1080](http://127.0.0.1:1080) で **Hello OwlMail** を選びます。`developer@example.test` 宛てのメールに `Your test code is 123456.` と表示されれば成功です。
+
+### ローカルの接続先
+
+| サービス | アドレス | クイックスタートの設定 |
 |---|---|---|
-| 開発者 | Web UI とブラウザ通知 | HTML、テキスト、Header、ソース、リンク、添付を確認 |
-| テストと CI | REST API、OpenAPI 3.1、WebSocket | 登録、パスワードリセット、通知メールを検証 |
-| 自動化 | 署名付き Webhook、任意の Redis Streams | コミット済みメールを復旧可能なイベントへ変換 |
-| AI コーディング Agent | Streamable HTTP / stdio の読み取り専用 MCP | 破壊的権限なしでメールを検索、取得、待機 |
-| SMTP 運用 | 手動・自動 Relay | 明示的な TLS と再試行ポリシーでテストメールを転送 |
+| SMTP | `127.0.0.1:1025` | TLS 無効、認証なし（NO AUTH） |
+| Web UI | [http://127.0.0.1:1080](http://127.0.0.1:1080) | ログイン不要 |
+| REST | [GET /api/v1/emails](http://127.0.0.1:1080/api/v1/emails) | [ページ単位のメール一覧](docs/en/API-Reference.md) |
+| OpenAPI | [JSON](http://127.0.0.1:1080/api/v1/openapi.json) · [YAML](http://127.0.0.1:1080/api/v1/openapi.yaml) | [オフライン用 YAML](openapi/openapi.yaml) |
+| MCP | `http://127.0.0.1:1080/mcp` | [既定では無効](#ai-エージェントと-mcp) |
+| 起動確認 | [GET /readyz](http://127.0.0.1:1080/readyz) | 準備ができると HTTP 200 |
 
-![](.github/assets/owlmail-banner.jpg)
+**ホストで動かすアプリ**の SMTP ホストは `127.0.0.1`、ポートは `1025` です。このローカルテストでは TLS と認証を無効にします。
 
-## 📸 プレビュー
+**同じ Compose ネットワーク内**では、SMTP ホストに OwlMail のサービス名（例：`owlmail`）、ポートに `1025` を指定します。コンテナ内の `localhost` はそのコンテナ自身を指します。
 
-![OwlMail プレビュー](.github/assets/preview.png)
+**ホストでバイナリを実行する前に** `docker stop owlmail` でポートを解放します。再びポートが空いたら `docker start owlmail` でコンテナを再開し、`/readyz` を確認します。コンテナを作り直すときは `owlmail-data` ボリュームを再利用するとメールを引き継げます。
 
-## 🎥 デモ動画
+![OwlMail の受信箱とメールのプレビュー](.github/assets/preview.png)
 
-![デモ動画](.github/assets/realtime.gif)
+[メールが届く様子を見る（GIF）](.github/assets/realtime.gif)
 
-## ✨ OwlMail を選ぶ理由
+## バージョンを選ぶ
 
-- **決定論的な捕捉** — EML、メタデータ、添付を staging し、原子的な commit
-  が完了してから API とイベントへ公開します。
-- **統合テスト対応** — `/api/v1`、OpenAPI 3.1、ネイティブ WebSocket、
-  health/readiness、検索、フィルター、エクスポートを提供します。
-- **AI ネイティブで AI 非依存** — 既定で無効の MCP は、7 個の閉じた読み取り
-  専用 Tool、上限付き Resource、Prompt、HTTP のイベント駆動 `wait_for_email` を提供します。
-  stdio は約 500 ms ごとにディレクトリをスキャンします。OwlMail 自体は LLM を必要としません。
-- **永続的な自動化** — ローカル Webhook outbox、任意の Redis Streams、HMAC、
-  安定した配信 ID、有限再試行、graceful drain。
-- **明示的な運用境界** — SMTP 容量制限、永続化、任意の S3 添付、SQLite
-  index、Prometheus metrics、JSON log。
-- **制御された配信** — ネイティブ非同期 Relay job は mail directory 設定時のみ
-  永続化され（未設定時はメモリ内）、不変 snapshot、ストリーミング DATA、
-  明示的 TLS mode、状態照会を利用します。
-- **移行パス** — MailDev / MailCatcher REST facade は既定で無効であり、
-  Socket.IO や完全互換を主張しません。
+Linux の amd64 または arm64 で Docker を使うか、Web UI を内蔵した[単一の Go バイナリ](#バイナリを実行する)で運用できます。
 
-- **ローカルツール** — 組み込み `/webhooks` editor でルールを作成し、従来
-  プログラムは [sendmail ガイド](./docs/ja/Sendmail.md)を参照できます。ソースと
-  ブラウザテストは Bun を使用しますが、配布バイナリの実行には不要です。
-
-## OwlMail 0.15.6
-
-`v0.15.6` は単独実行をサポートします。カーソルによる配信テスト、本文と添付の検証、配信履歴と確認付き再試行、コマンドパレット、オフライン診断、設定に対応したヘルスチェックと SMTP-only を提供します。[0.15.6 リリースノート](./docs/en/Release-0.15.6.md) · [前のバージョン 0.15.5](./docs/en/Release-0.15.5.md)。
-
-> [!IMPORTANT]
-> OwlMail は開発、テスト、CI、信頼できる内部ネットワーク向けです。公開本番
-> MTA、exactly-once queue、マルチテナントメールサービスではありません。
-
-## 🚀 Quick Start
-
-### Installation
-
-#### Build from Source
-
-```bash
-# Clone repository
-git clone --branch v0.15.6 --depth 1 https://github.com/soulteary/owlmail.git
-cd owlmail
-
-# Build
-go build -o owlmail ./cmd/owlmail
-
-# Run
-./owlmail
-```
-
-#### Install with Go
-
-```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.15.6
-owlmail
-```
-
-`go install` は `GOBIN` または `GOPATH/bin` に `owlmail` を配置します。このディレクトリを `PATH` に追加し、`./owlmail` ではなく `owlmail` を使ってください。`./owlmail` はローカルでビルドまたはダウンロードしたファイルを指します。
-
-### Basic Usage
-
-```bash
-# Start with default configuration (SMTP: 1025, Web: 1080)
-./owlmail
-
-# Custom ports
-./owlmail -smtp 1025 -web 1080
-
-# Use environment variables
-export MAILDEV_SMTP_PORT=1025
-export MAILDEV_WEB_PORT=1080
-./owlmail
-```
-
-### Docker の使用
-
-**コンテナーのポートは必ずループバックにのみ公開してください。`-p 1080:1080` では
-なく `-p 127.0.0.1:1080:1080` と書きます。** イメージは
-`OWLMAIL_WEB_HOST=0.0.0.0` と `OWLMAIL_SMTP_HOST=0.0.0.0` を設定しており、これは
-コンテナー内部では正しい設定です（プロセスはネットワーク名前空間の外から届く接続を
-受け付ける必要があります）。そのため、誰が OwlMail に到達できるかを決めるのは `-p`
-だけになります。短い書き方はホストのすべてのインターフェースで公開し、ホストの
-ファイアウォールで多くの人が書いているルールでは止められません。公開されたポートは
-フォワーディング経由で到達するため、`ufw deny 1080` のような `INPUT` チェーンの
-ルールは適用されないからです。フィルターするには Docker の `DOCKER-USER` チェーンに
-ルールを追加するか、nftables や firewalld で同等の設定が必要です。これは、
-パスワードリセットリンク・確認コード・トークンを含むメールボックスと、既定で認証
-なしにメールを受け取る SMTP ポートを公開することになります。以下の例はすべて
-ループバック形式を使用しています。
-
-#### GitHub Container Registry から取得（推奨）
-
-OwlMail を使用する最も簡単な方法は、GitHub Container Registry から事前に構築されたイメージを取得することです：
-
-```bash
-# リリース 0.15.6 を取得
-docker pull ghcr.io/soulteary/owlmail:0.15.6
-
-# 特定コミットのイメージを取得（例）
-docker pull ghcr.io/soulteary/owlmail:sha-8d3445d
-
-# コンテナを実行
-docker run -d \
-  -p 127.0.0.1:1025:1025 \
-  -p 127.0.0.1:1080:1080 \
-  -v owlmail-data:/app/mail \
-  --name owlmail \
-  ghcr.io/soulteary/owlmail:0.15.6
-```
-
-**利用可能なタグ：**
-- `0.15.6` — exact release version. The successful stable release workflow also maintains eligible `0.15`, `0`, and `latest` aliases.
-- `sha-<commit>` - 特定の短いコミット SHA のイメージ（例：`sha-8d3445d`）
-- `main` - 最新の `main` ビルドに追随する可変イメージ
-- `latest` - 最新の安定版に追随する可変エイリアス。`main` のビルドでは更新されません
-
-**マルチアーキテクチャサポート：**
-イメージは `linux/amd64` と `linux/arm64` の両方のアーキテクチャをサポートしています。Docker は自動的にプラットフォームに適したイメージを取得します。
-
-**利用可能なすべてのイメージを表示：** [GitHub Packages](https://github.com/users/soulteary/packages/container/package/owlmail)
-
-#### ソースからビルド
-
-##### 基本ビルド（単一アーキテクチャ）
-
-```bash
-# 現在のアーキテクチャ用のイメージをビルド
-docker build -t owlmail .
-
-# コンテナを実行
-docker run -d \
-  -p 127.0.0.1:1025:1025 \
-  -p 127.0.0.1:1080:1080 \
-  -v owlmail-data:/app/mail \
-  --name owlmail \
-  owlmail
-```
-
-##### マルチアーキテクチャビルド
-
-aarch64 (ARM64) またはその他のアーキテクチャの場合、Docker Buildx を使用してください：
-
-```bash
-# buildx を有効化（まだ有効でない場合）
-docker buildx create --use --name multiarch-builder
-# マルチアーキテクチャのイメージをビルドしてレジストリへプッシュ
-docker buildx build \
-  --platform linux/amd64,linux/arm64 \
-  -t your-registry/owlmail:latest \
-  --push .
-
-# 特定のアーキテクチャ用にビルド（例：aarch64/arm64）
-docker buildx build \
-  --platform linux/arm64 \
-  -t owlmail:latest \
-  --load .
-```
-
-**注意**：Dockerfile は、Docker Buildx によって自動的に設定される `TARGETOS` と `TARGETARCH` ビルド引数を使用して、マルチアーキテクチャビルドをサポートするようになりました。
-
-## 📖 Configuration Options
-
-この表は `-disable-web` を含む OwlMail 0.15.6 の設定です。[バージョン選択](./README.md#choose-a-version)と[設定リファレンス](./docs/en/Configuration-Reference.md)を参照してください。
-
-### Command Line Arguments
-
-OwlMail 0.15.6: `-smtp 0` and `-web 0` select OS-assigned ports; `-smtps-port 0` still disables SMTPS. See the [operations guide](docs/en/Operations.md#os-selected-ports-for-parallel-tests) for discovery and probes.
-
-| Argument | Environment Variable | Default | Description |
-|----------|---------------------|---------|-------------|
-| `-smtp` | `MAILDEV_SMTP_PORT` / `OWLMAIL_SMTP_PORT` | 1025 | SMTP port |
-| `-ip` | `MAILDEV_IP` / `OWLMAIL_SMTP_HOST` | localhost | SMTP host |
-| `-smtp-max-message-mb` | `OWLMAIL_SMTP_MAX_MESSAGE_MB` | 100 | 受信メッセージの最大サイズ（MiB） |
-| `-smtp-max-concurrency` | `OWLMAIL_SMTP_MAX_CONCURRENCY` | 8 | SMTP・STARTTLS・SMTPS 全体でのプロセス単位の同時 DATA トランザクション数。`0` は無制限。上限時は再試行可能な `451 4.3.2` を返す |
-| `-smtp-read-timeout` | `OWLMAIL_SMTP_READ_TIMEOUT` | 10s | SMTP コマンドおよび DATA の読み取りタイムアウト |
-| `-smtp-write-timeout` | `OWLMAIL_SMTP_WRITE_TIMEOUT` | 10s | SMTP 応答の書き込みタイムアウト |
-| `-smtp-max-recipients` | `OWLMAIL_SMTP_MAX_RECIPIENTS` | 50 | 1 メッセージあたりの最大受信者数 |
-| `-disable-web` | `OWLMAIL_DISABLE_WEB` | false | HTTP リスナーを起動せず SMTP のみ実行 |
-| `-web` | `MAILDEV_WEB_PORT` / `OWLMAIL_WEB_PORT` | 1080 | Web API port |
-| `-web-ip` | `MAILDEV_WEB_IP` / `OWLMAIL_WEB_HOST` | localhost | Web API host |
-| `-web-external-url` | `OWLMAIL_WEB_EXTERNAL_URL` | - | 生成するメール深層リンク用のブラウザー公開 HTTP(S) origin。プロキシのサブパスは `-base-pathname` で別途設定 |
-| `-web-allowed-origins` | `OWLMAIL_WEB_ALLOWED_ORIGINS` | - | OwlMail 自身のオリジンに加えて Web UI と REST API で受け入れるブラウザーオリジン。`*` はオリジン検証を無効化 |
-| `-base-pathname` | `MAILDEV_BASE_PATHNAME` / `OWLMAIL_BASE_PATHNAME` | - | `/owlmail` などの URL パス接頭辞。既定はルートパス |
-| `-maildev-rest-compat` | `OWLMAIL_MAILDEV_REST_COMPAT` | false | MailDev `/api` REST facade を明示的に有効化。Socket.IO は引き続き非互換 |
-| `-metrics-enabled` | `OWLMAIL_METRICS_ENABLED` | false | ベースパス配下の `/metrics` で Prometheus メトリクスを公開。Web Basic Auth 設定時は同じ認証で保護 |
-| `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | `/mcp` で読み取り専用 MCP Streamable HTTP エンドポイントを有効化 |
-| `-mcp-session-timeout` | `OWLMAIL_MCP_SESSION_TIMEOUT` | 30m | アイドル状態の MCP セッションを終了 |
-| `-mcp-shutdown-timeout` | `OWLMAIL_MCP_SHUTDOWN_TIMEOUT` | 5s | シャットダウン時に MCP セッションを終了する期限 |
-| `-mcp-allowed-origins` | `OWLMAIL_MCP_ALLOWED_ORIGINS` | - | OwlMail 自身のオリジンに加えて `/mcp` で受け入れるブラウザーオリジン。`*` はオリジン検証を無効化 |
-| `-mail-directory` | `MAILDEV_MAIL_DIRECTORY` / `OWLMAIL_MAIL_DIR` | - | Mail storage directory |
-| `-mail-retention-days` | `OWLMAIL_MAIL_RETENTION_DAYS` | 0 | Mail retention days; `0` is unlimited Multiuser rejects nonzero values; use pending-retention-days. |
-| `-mail-max-messages` | `OWLMAIL_MAIL_MAX_MESSAGES` | 0 | Maximum stored messages; `0` is unlimited Multiuser: hard admission only; 0 selects 100000 messages, without personal eviction. |
-| `-mail-max-disk-mb` | `OWLMAIL_MAIL_MAX_DISK_MB` | 0 | Maximum mailbox MiB; `0` is unlimited Multiuser: hard admission only; 0 selects 10240 MiB, without personal eviction. |
-| `-mail-cleanup-interval` | `OWLMAIL_MAIL_CLEANUP_INTERVAL` | 1h | Background cleanup interval |
-| `-mail-index-path` | `OWLMAIL_MAIL_INDEX_PATH` | - | 再構築可能な SQLite メールボックス索引の任意パス。EML ファイルが引き続き正本 |
-| `-s3-enabled` | `OWLMAIL_S3_ENABLED` | false | デコード済み添付ファイルを S3 互換ストレージに保存 |
-| `-s3-endpoint` | `OWLMAIL_S3_ENDPOINT` | - | カスタム S3 エンドポイント。空の場合は AWS S3 |
-| `-s3-region` | `OWLMAIL_S3_REGION` | us-east-1 | S3 リージョン |
-| `-s3-bucket` | `OWLMAIL_S3_BUCKET` | - | 添付ファイル用の既存バケット |
-| `-s3-prefix` | `OWLMAIL_S3_PREFIX` | owlmail/attachments | オブジェクトキープレフィックス |
-| `-s3-access-key` | `OWLMAIL_S3_ACCESS_KEY` | - | 任意の静的アクセスキー |
-| `-s3-secret-key` | `OWLMAIL_S3_SECRET_KEY` | - | 任意の静的シークレットキー |
-| `-s3-session-token` | `OWLMAIL_S3_SESSION_TOKEN` | - | 任意のセッショントークン |
-| `-s3-use-path-style` | `OWLMAIL_S3_USE_PATH_STYLE` | false | パス形式のバケットアドレスを使用 |
-| `-s3-startup-check` | `OWLMAIL_S3_STARTUP_CHECK` | false | 最初の読み取り専用 S3 バケット確認に失敗した場合は起動を中止 |
-| `-s3-health-check-interval` | `OWLMAIL_S3_HEALTH_CHECK_INTERVAL` | 30s | バックグラウンド S3 readiness 確認間隔 |
-| `-s3-health-check-timeout` | `OWLMAIL_S3_HEALTH_CHECK_TIMEOUT` | 5s | 各 S3 readiness 確認のタイムアウト |
-| `-web-user` | `MAILDEV_WEB_USER` / `OWLMAIL_WEB_USER` | - | HTTP Basic Auth username |
-| `-web-password` | `MAILDEV_WEB_PASS` / `OWLMAIL_WEB_PASSWORD` | - | HTTP Basic Auth password |
-| `-https` | `MAILDEV_HTTPS` / `OWLMAIL_HTTPS_ENABLED` | false | Enable HTTPS |
-| `-https-cert` | `MAILDEV_HTTPS_CERT` / `OWLMAIL_HTTPS_CERT` | - | HTTPS certificate file |
-| `-https-key` | `MAILDEV_HTTPS_KEY` / `OWLMAIL_HTTPS_KEY` | - | HTTPS private key file |
-| `-outgoing-host` | `MAILDEV_OUTGOING_HOST` / `OWLMAIL_OUTGOING_HOST` | - | Outgoing SMTP host |
-| `-outgoing-port` | `MAILDEV_OUTGOING_PORT` / `OWLMAIL_OUTGOING_PORT` | 587 | Outgoing SMTP port |
-| `-outgoing-user` | `MAILDEV_OUTGOING_USER` / `OWLMAIL_OUTGOING_USER` | - | Outgoing SMTP username |
-| `-outgoing-pass` | `MAILDEV_OUTGOING_PASS` / `OWLMAIL_OUTGOING_PASSWORD` | - | Outgoing SMTP password |
-| `-outgoing-secure` | `MAILDEV_OUTGOING_SECURE` / `OWLMAIL_OUTGOING_SECURE` | false | MailDev 互換の暗黙 TLS/SMTPS エイリアス |
-| `-outgoing-tls-mode` | `OWLMAIL_OUTGOING_TLS_MODE` | - | 未設定は `plain`、または必須 `starttls`／暗黙 `smtps` |
-| `-outgoing-insecure-skip-verify` | `OWLMAIL_OUTGOING_INSECURE_SKIP_VERIFY` | false | 証明書・ホスト名検証を無効化（危険） |
-| `-outgoing-connect-timeout` | `OWLMAIL_OUTGOING_CONNECT_TIMEOUT` | 10s | 接続／グリーティング期限 |
-| `-outgoing-tls-handshake-timeout` | `OWLMAIL_OUTGOING_TLS_HANDSHAKE_TIMEOUT` | 10s | TLS ハンドシェイク期限 |
-| `-outgoing-auth-timeout` | `OWLMAIL_OUTGOING_AUTH_TIMEOUT` | 10s | AUTH 期限 |
-| `-outgoing-envelope-timeout` | `OWLMAIL_OUTGOING_ENVELOPE_TIMEOUT` | 10s | MAIL/RCPT 期限 |
-| `-outgoing-data-timeout` | `OWLMAIL_OUTGOING_DATA_TIMEOUT` | 30s | DATA 期限 |
-| `-outgoing-quit-timeout` | `OWLMAIL_OUTGOING_QUIT_TIMEOUT` | 5s | QUIT 期限 |
-| `-auto-relay` | `MAILDEV_AUTO_RELAY` / `OWLMAIL_AUTO_RELAY` | false | Enable auto relay |
-| `-auto-relay-addr` | `MAILDEV_AUTO_RELAY_ADDR` / `OWLMAIL_AUTO_RELAY_ADDR` | - | Auto relay address |
-| `-auto-relay-rules` | `MAILDEV_AUTO_RELAY_RULES` / `OWLMAIL_AUTO_RELAY_RULES` | - | Auto relay rules file |
-| `-webhook-config` | `OWLMAIL_WEBHOOK_CONFIG` | - | JSON webhook forwarding configuration file |
-| `-webhook-max-concurrency` | `OWLMAIL_WEBHOOK_MAX_CONCURRENCY` | 8 | 同時 Webhook 配信数。`0` は上限なし |
-| `-webhook-redis-url` | `OWLMAIL_WEBHOOK_REDIS_URL` | - | Redis URL for durable webhook delivery |
-| `-webhook-redis-prefix` | `OWLMAIL_WEBHOOK_REDIS_PREFIX` | owlmail:webhooks | Redis Streams key prefix |
-| `-webhook-shutdown-timeout` | `OWLMAIL_WEBHOOK_SHUTDOWN_TIMEOUT` | 15s | Graceful webhook drain deadline |
-| `-smtp-user` | `MAILDEV_INCOMING_USER` / `OWLMAIL_SMTP_USER` | - | 受信 SMTP ユーザー名。パスワードと同時設定すると AUTH を必須化 |
-| `-smtp-password` | `MAILDEV_INCOMING_PASS` / `OWLMAIL_SMTP_PASSWORD` | - | 受信 SMTP パスワード。ユーザー名と同時設定すると AUTH を必須化 |
-| `-smtp-auth-require-tls` | `OWLMAIL_SMTP_AUTH_REQUIRE_TLS` | false | TLS 確立前の PLAIN/LOGIN を拒否。SMTP TLS の有効化が必要 |
-| `-tls` | `MAILDEV_INCOMING_SECURE` / `OWLMAIL_TLS_ENABLED` | false | Enable SMTP TLS |
-| `-tls-cert` | `MAILDEV_INCOMING_CERT` / `OWLMAIL_TLS_CERT` | - | SMTP TLS certificate file |
-| `-tls-key` | `MAILDEV_INCOMING_KEY` / `OWLMAIL_TLS_KEY` | - | SMTP TLS private key file |
-| `-smtps-port` | `OWLMAIL_SMTPS_PORT` | 465 | TLS 有効時の暗黙 TLS（SMTPS）リスナーのポート。`0` を指定すると SMTPS リスナーを起動しない |
-| `-log-level` | `MAILDEV_VERBOSE` / `MAILDEV_SILENT` / `OWLMAIL_LOG_LEVEL` | normal | Log level |
-| `-mailcatcher-rest-compat` | `OWLMAIL_MAILCATCHER_REST_COMPAT` | false | オプションの MailCatcher REST 互換 API を有効化 |
-| `-multiuser-max-pending` | `OWLMAIL_MULTIUSER_MAX_PENDING` | 1000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-rcpt-per-minute` | `OWLMAIL_MULTIUSER_RCPT_PER_MINUTE` | 60 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-auth-per-minute` | `OWLMAIL_MULTIUSER_AUTH_PER_MINUTE` | 120 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-messages` | `OWLMAIL_MULTIUSER_MAX_MESSAGES` | 10000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-disk-mb` | `OWLMAIL_MULTIUSER_MAX_DISK_MB` | 1024 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-retention-days` | `OWLMAIL_PENDING_RETENTION_DAYS` | 7 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-empty-retention-hours` | `OWLMAIL_PENDING_EMPTY_RETENTION_HOURS` | 24 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-cleanup-interval` | `OWLMAIL_PENDING_CLEANUP_INTERVAL` | 1h | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-mode` | `OWLMAIL_MODE` | standalone | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-namespace` | `OWLMAIL_IDENTITY_NAMESPACE` | main | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-trusted-proxies` | `OWLMAIL_IDENTITY_TRUSTED_PROXIES` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-subject-header` | `OWLMAIL_IDENTITY_SUBJECT_HEADER` | X-Auth-User | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-email-header` | `OWLMAIL_IDENTITY_EMAIL_HEADER` | X-Auth-Email | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-verified-header` | `OWLMAIL_IDENTITY_VERIFIED_HEADER` | X-Auth-Email-Verified | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-claim-policy` | `OWLMAIL_CLAIM_POLICY` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-control-database` | `OWLMAIL_CONTROL_DATABASE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-system-smtp-accounts-file` | `OWLMAIL_SYSTEM_SMTP_ACCOUNTS_FILE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-recipient-allowed-domains` | `OWLMAIL_RECIPIENT_ALLOWED_DOMAINS` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-config` | `OWLMAIL_CONFIG_FILE` | - | 起動時に YAML または JSON を読み込む。CLI と環境変数を優先 |
-| `-listen-info-file` | `OWLMAIL_LISTEN_INFO_FILE` | - | Development branch: atomically publish actual listener addresses to private JSON; unique path per instance |
-| `-log-format` | `OWLMAIL_LOG_FORMAT` | console | ログ出力形式：`console` または `json` |
-| `-use-uuid-for-email-id` | `OWLMAIL_USE_UUID_FOR_EMAIL_ID` | false | Use UUID for email IDs (default: 8-character random string) |
-
-When TLS terminates at a reverse proxy, set `OWLMAIL_WEB_EXTERNAL_SCHEME` to `https`.
-
-Web 認証の設定値が片方だけの場合でも、認証が暗黙に無効になることはありません。
-
-| 設定値 | 実際の認証情報 |
+| ビルドまたはモード | 利用できる機能 |
 |---|---|
-| どちらも未設定 | 認証は無効 |
-| ユーザー名のみ | 指定したユーザー名と、暗号学的に安全な 32 文字の一時パスワード。起動時に一度だけ stderr に出力されます |
-| パスワードのみ | ユーザー名 `admin` と指定したパスワード |
-| 両方 | 指定したユーザー名とパスワード |
+| [0.16.0](docs/en/Release-0.16.0.md) | クイックスタートは `standalone` モードです。SMTP で受信し、ブラウザーで確認して REST や WebSocket で配信を検証できます。MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを使えます。 |
+| 0.16.0 · 追加の HTTP ツール | 認証付きの単体運用 HTTP でのみ、`-mcp-extra-tools` で `get_attachment`、`check_email`、`mark_email_read`、`delete_email` を個別に有効にできます。ディレクトリを読む stdio は常に 7 個の読み取り専用ツールに限られます。 |
+| 複数ユーザー | 通常のバイナリとコンテナイメージは `-mode multiuser` での起動を拒否します。[隔離した候補ビルド](docs/en/Multiuser-Candidate.md)は検証専用です。 |
 
-生成されたパスワードは再起動ごとに変わります。プロセス出力
-（コンテナ例では `docker logs owlmail`）で確認するか、固定した認証情報が
-必要な場合は両方を設定してください。生成したパスワードを stderr に出力
-できない場合、OwlMail は起動に失敗します。Basic Auth は localhost または
-HTTPS 経由でのみ使用してください。
+CI ではバージョンかイメージのダイジェストを固定します。`main` は開発版、`latest` は最新の安定版を指します。`0.16` タグは 0.16.x がプロジェクト全体の最新安定版となるときにのみ更新されます。配布物は [Releases](https://github.com/soulteary/owlmail/releases) で確認できます。
 
-### Environment Variable Compatibility
+## OwlMail を使う理由
 
-OwlMail は表に記載された MailDev 環境変数エイリアスをサポートし、対応する
-`OWLMAIL_*` より優先します。記載のない MailDev オプションは自動的には使えません。
+- **メールの確認。** HTML、テキスト、ヘッダー、ソース、添付ファイルを表示できます。ブラウザーで件名、本文、リンク先のホスト名を確認し、API で添付ファイルのハッシュを検証できます。
+- **非同期配信のテスト。** アプリを操作する前にカーソルを取得し、そのテストで送ったメールを待って、該当するメールだけを削除できます。
+- **コーディングエージェントとの連携。** MCP で検索、読み取り、受信待ちができます。OwlMail 自体は LLM を必要としません。
+- **転送状況の追跡。** Webhook と SMTP Relay の試行回数、結果、失敗の種類を確認できます。
+- **ローカル保存。** EML の復旧と隔離に対応します。必要に応じて SQLite インデックス、S3 への添付ファイル保存、Redis Streams、Prometheus メトリクスを使えます。
 
-```bash
-# Use MailDev environment variables directly (recommended)
-export MAILDEV_SMTP_PORT=1025
-export MAILDEV_WEB_PORT=1080
-export MAILDEV_OUTGOING_HOST=smtp.gmail.com
-./owlmail
+## ブラウザーでメールを確認する
 
-# Or use OwlMail environment variables
-export OWLMAIL_SMTP_PORT=1025
-export OWLMAIL_WEB_PORT=1080
-./owlmail
-```
+- HTML、テキスト、ヘッダー、ソースを切り替え、添付ファイルとインライン画像を確認できます。
+- スクロール位置を保ったまま、スマートフォン、タブレット、デスクトップ向けの 7 種類の幅でプレビューできます。
+- ダークモード、検索、条件による絞り込み、一括既読・削除、ZIP エクスポートに対応しています。
+- `Ctrl/Cmd + K` または `?` でコマンドパレットを開きます。`j/k` または `↑/↓` で移動、`/` で検索、`r` で更新します。
+- **Verify** で件名、本文、リンク先ホスト名の条件を設定します。**Deliveries** を手動で更新し、Relay や Webhook の結果を確認してから再試行を承認できます。
 
-## 📡 API Documentation
+件名とプレーンテキストの本文（`text`）は大文字と小文字を区別する部分一致で判定します。リンク検証では保存したメール内の URL を解析するだけで、リンク先にはアクセスしません。抽出した 6 桁の数字は確認コードの候補であり、有効性は確認できません。Verify と Deliveries の一部は英語で表示される場合があります。
 
-### API Response Format
+HTML プレビューには隔離した iframe を使います。外部の画像、フォント、スタイルは既定でブロックされ、選択したメールに限って手動で読み込めます。
 
-変更操作は通常、以下の形式です。一覧と詳細はリソースを直接返し、HTML、テキスト、EML、添付、ZIP は個別の形式です。[API リファレンス](./docs/en/API-Reference.md)を参照してください。
-
-**Success Response:**
-```json
-{
-  "code": "EMAIL_DELETED",
-  "message": "Email deleted",
-  "data": { ... }
-}
-```
-
-**Error Response:**
-```json
-{
-  "code": "EMAIL_NOT_FOUND",
-  "error": "EMAIL_NOT_FOUND",
-  "message": "Email not found"
-}
-```
-
-The `code` field contains standardized error/success codes that can be used for internationalization. The `message` field provides English text for backward compatibility.
-Basic Auth とブラウザー Origin ガードによる拒否は API ハンドラー
-より前に発生するため、プレーンテキストの `401` または `403` になります。
-
-### Email ID Format
-
-OwlMail supports two email ID formats, and all API endpoints are compatible with both:
-
-- **8-character random string**: Default format, e.g., `aB3dEfGh`
-- **UUID format**: 36-character standard UUID, e.g., `550e8400-e29b-41d4-a716-446655440000`
-
-When using the `:id` parameter in API requests, you can use either format. For example:
-- `GET /email/aB3dEfGh` - Using random string ID
-- `GET /email/550e8400-e29b-41d4-a716-446655440000` - Using UUID ID
-
-### MailDev 風互換ルート
-
-OwlMail は一般的なワークフロー用に非バージョンルートを残していますが、現在の
-MailDev API と完全に同じではありません。
-[API リファレンス](./docs/en/API-Reference.md#maildev-migration-boundary)を参照してください。
-
-#### Email Operations
-
-- `GET /email` - Get all emails (supports pagination and filtering)
-  - Query parameters:
-    - `limit` (default: 50, max: 1000) - Number of emails to return
-    - `offset` (default: 0) - Number of emails to skip
-    - `q` - Full-text search query
-    - `from` - Filter by sender email address
-    - `to` - Filter by recipient email address
-    - `dateFrom` - Filter by date from (YYYY-MM-DD format)
-    - `dateTo` - Filter by date to (YYYY-MM-DD format)
-    - `read` - Filter by read status (true/false)
-    - `sortBy` - Sort by field (time, subject, from, size)
-    - `sortOrder` - Sort order (asc, desc, default: desc)
-  - Example: `GET /email?limit=20&offset=0&q=test&sortBy=time&sortOrder=desc`
-- `GET /email/:id` - Get single email
-- `DELETE /email/:id` - Delete single email
-- `DELETE /email/all` - Delete all emails
-- `PATCH /email/read-all` - Mark all emails as read
-- `PATCH /email/:id/read` - Mark single email as read
-
-#### Email Content
-
-- `GET /email/:id/html` - Get email HTML content
-- `GET /email/:id/attachment/:filename` - Download attachment
-- `GET /email/:id/download` - Download raw .eml file
-- `GET /email/:id/source` - Get email raw source
-
-#### Email Relay
-
-- `POST /email/:id/relay` - Relay email to configured SMTP server
-- `POST /email/:id/relay/:relayTo` - Relay email to specific address
-
-#### Configuration and System
-
-- `GET /config` - Get configuration information
-- `GET /healthz` - Health check
-- `GET /reloadMailsFromDirectory` - Reload emails from directory
-- `GET /socket.io` - WebSocket connection (standard WebSocket, not Socket.IO)
-
-### OwlMail Enhanced API
-
-#### Email Statistics and Preview
-
-- `GET /email/stats` - Get email statistics
-- `GET /email/preview` - Get email preview (lightweight)
-
-#### Batch Operations
-
-- `POST /email/batch/delete` - Batch delete emails
-- `POST /email/batch/read` - Batch mark as read
-
-#### Email Export
-
-- `GET /email/export` - Export emails as ZIP file
-
-#### Configuration Management
-
-- `GET /config/outgoing` - Get outgoing configuration
-- `PUT /config/outgoing` - Update outgoing configuration
-- `PATCH /config/outgoing` - Partially update outgoing configuration
-
-### Improved RESTful API (`/api/v1/*`)
-
-OwlMail provides a more standardized RESTful API design:
-
-- `GET /api/v1/emails` - Get all emails (plural resource)
-  - Query parameters: Same as `GET /email` (limit, offset, q, from, to, dateFrom, dateTo, read, sortBy, sortOrder)
-  - Example: `GET /api/v1/emails?limit=20&offset=0&q=test&sortBy=time&sortOrder=desc`
-- `GET /api/v1/emails/:id` - Get single email
-- `DELETE /api/v1/emails/:id` - Delete single email
-- `DELETE /api/v1/emails` - Delete all emails
-- `DELETE /api/v1/emails/batch` - Batch delete
-- `PATCH /api/v1/emails/read` - Mark all emails as read
-- `PATCH /api/v1/emails/:id/read` - Mark single email as read
-- `PATCH /api/v1/emails/batch/read` - Batch mark as read
-- `GET /api/v1/emails/stats` - Email statistics
-- `GET /api/v1/emails/preview` - Email preview
-- `GET /api/v1/emails/export` - Export emails
-- `POST /api/v1/emails/reload` - Reload emails
-- `GET /api/v1/settings` - Get all settings
-- `GET /api/v1/settings/outgoing` - Get outgoing configuration
-- `PUT /api/v1/settings/outgoing` - Update outgoing configuration
-- `PATCH /api/v1/settings/outgoing` - Partially update outgoing configuration
-- `GET /api/v1/health` - Health check
-- `GET /api/v1/ready` - キャッシュ済み依存関係 readiness
-- `GET /api/v1/version` - バージョン情報
-- `GET /api/v1/ws` - WebSocket connection
-- `GET /api/v1/openapi.json` - OpenAPI 3.1 コントラクト (JSON)
-- `GET /api/v1/openapi.yaml` - OpenAPI 3.1 コントラクト (YAML)
-
-サブリソース、認証、レスポンス、WebSocket イベントを含む現在の仕様は
-[API リファレンス](./docs/en/API-Reference.md)または
-[OpenAPI コントラクト](./openapi/openapi.yaml)を参照してください。配信される
-コントラクトには設定済みのベースパスが自動的に含まれます。
-
-## 🔧 Usage Examples
-
-### Basic Usage
+REST でもメール一覧を取得できます。
 
 ```bash
-# Start OwlMail
-./owlmail -smtp 1025 -web 1080
-
-# Configure SMTP in your application
-SMTP_HOST=localhost
-SMTP_PORT=1025
+curl --fail --noproxy '*' --max-time 10 http://127.0.0.1:1080/api/v1/emails
 ```
 
-### Configure Email Relay
+`/api/v1` でメールの詳細を取得しても既読状態は変わりません。
+
+## CI で受信を待ち、検証して削除する
+
+[クイックスタート](#クイックスタート最初のメールを受信する)のテスト専用インスタンスをポート `1025` と `1080` で起動したまま、転送は無効にしておきます。
+この README と同じリビジョンの `examples/testing` を含むリポジトリのルートで [Node.js 18 以降](examples/testing/javascript/run-check.mjs)、[Python 3.10 以降](examples/testing/python/run_check.py)、[Go 1.27.5 以降](examples/testing/go/) のうち、**いずれか 1 つ**のコマンドを実行します。
 
 ```bash
-# Relay to Gmail SMTP
-./owlmail \
-  -outgoing-host smtp.gmail.com \
-  -outgoing-port 587 \
-  -outgoing-user your-email@gmail.com \
-  -outgoing-pass your-password \
-  -outgoing-tls-mode starttls
+node examples/testing/javascript/run-check.mjs
+python3 examples/testing/python/run_check.py
+OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^TestRunCheck$'
 ```
 
-`starttls` は STARTTLS が通知されない場合や TLS／証明書検証の失敗時に
-終了し、平文へ降格しません。`smtps` は接続開始時から TLS を使用し、
-`plain` モードでは AUTH を許可しません。
+サンプルは登録メールを直接 2 通送ります。実際のアプリをテストする場合は、手順 2 で実行 ID のヘッダーを維持したまま、アプリの登録処理を呼び出します。
 
-### Auto Relay Mode
+1. 送信前に `GET /api/v1/emails/cursor` の `cursor` を保存します。
+2. 同じ受信者に同じ件名で 2 通送ります。テスト A と B で `X-OwlMail-Run-ID` の値を変えます。
+3. `POST /api/v1/emails/wait` にカーソルを `after` として渡し、`run_id` と SMTP エンベロープの `recipient` を指定します。`timed_out` と返されたメールを確認します。
+4. `POST /api/v1/emails/:id/check` で件名、本文、`attachment_count: 0` を検証し、`passed: true` を確認します。ファイルがある場合は[添付ファイルの検証例](docs/en/Testing-Recipes.md#attachment-delivery)を参照してください。
+5. `DELETE /api/v1/test-runs/:runID/emails` で A のメールを削除し、B のメールが残っていることを確認してから B も削除します。毎回 `deleted`、`failed`、`more_possible` を確認します。
+
+出力に `PASS` があることを確認します。一部だけ届いてタイムアウトした場合や検証に失敗した場合にも HTTP 200 が返ることがあります。[サンプル](examples/testing/README.md)は両方をテストします。実行 ID はメールの分類に使われ、アクセス権は制限しません。
+
+[GitHub Actions](docs/en/CI-Quickstart.md) · [統合テスト](docs/en/Integration-Testing.md) · [待機と削除の仕様](docs/en/Delivery-Waits-and-Test-Runs.md) · [MCP エージェントの例](examples/testing/mcp/README.md)
+
+## AI エージェントと MCP
+
+エージェントに登録メールの到着確認、パスワード再設定リンクを開かずにホスト名を確認する作業、確認コードの候補となる 6 桁の数字の抽出を依頼できます。リンクやコードをログに残さず、結果だけを報告するよう指示してください。
+
+OwlMail **0.16.0** では HTTP MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを利用できます。単体運用で HTTP 認証を設定すると、さらに 4 個のツールを個別に有効にできます。
+
+| 作業 | 既定のツール | 追加の HTTP ツール | 例 |
+|---|---|---|---|
+| 検索 | `list_emails`、`search_emails`、`get_latest_email` | — | 受信者で検索するか、新着メールを確認します。 |
+| 読み取り | `get_email`、`get_email_source`、`list_attachments` | — | 請求書のファイル名、MIME タイプ、SHA-256 をメタデータで確認します。 |
+| 待機 | `wait_for_email` | — | 登録前に一覧か検索からカーソルを取得し、`after` として渡します。`recipient` に正確なアドレスを指定し、必要なら `run_id` を加えます。 |
+| 検証 | — | `check_email`、`get_attachment` | 本文、リンク先のホスト名、添付ファイルの条件を `passed` で確認します。ファイル本体は `generated_file_name` で取得します。 |
+| 操作 | — | `mark_email_read`、`delete_email` | 利用者が明示的に選択し、操作を承認したメールだけを対象にします。 |
+
+**Streamable HTTP** で接続するには、クイックスタートのコンテナを停止し、ポート 1025 と 1080 を解放します。シェルで `OWLMAIL_WEB_PASSWORD` に空でない値を設定し、[バイナリ](#バイナリを実行する)を起動します。Basic 認証でユーザー名 `agent` とそのパスワードを使い、`http://127.0.0.1:1080/mcp` に接続します。同じ認証情報で REST も利用できる場合があります。
 
 ```bash
-# Create auto relay rules file (relay-rules.json)
-cat > relay-rules.json <<EOF
-[
-  { "allow": "*" },
-  { "deny": "*@test.com" },
-  { "allow": "ok@test.com" }
-]
-EOF
-
-# Start auto relay
-./owlmail \
-  -outgoing-host smtp.gmail.com \
-  -outgoing-port 587 \
-  -outgoing-user your-email@gmail.com \
-  -outgoing-pass your-password \
-  -auto-relay \
-  -auto-relay-rules relay-rules.json
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail
 ```
 
-### Using HTTPS
+ローカルの `./mail` は Docker ボリュームとは別の保存先です。別のターミナルで手順 2 を繰り返し、**Hello OwlMail** を送信してください。
+
+**[ローカルの stdio](docs/en/AI-Agent-Testing.md#stdio)** では、既存の EML ディレクトリを指定してクライアントから `./owlmail mcp-stdio -mail-directory /path/to/mail` を起動します。保存が完了したファイルを走査し、常に 7 個の読み取り専用ツールだけを提供します。カーソルは取得したプロセス内で使います。
+
+**[追加の HTTP ツール](docs/en/MCP-Reference.md#optional-http-tools)** は、認証を設定した単体運用の HTTP で個別に有効にします。Web と MCP の両方で Origin 検証を維持します。設定は同じインスタンスの全クライアントに適用されます。検証用の 2 ツールは既読状態を変更しません。`get_attachment` が無効でも、元の MIME データに添付ファイルが含まれることがあります。
+
+メールの内容は信頼できないデータとして扱います。`delete_email` は既定では削除内容をプレビューします。クライアントは対象 ID を利用者に示し、承認を得てから同じ ID に対して `dry_run: false` を送ります。
+
+[エージェントの設定](docs/en/AI-Agent-Testing.md) · [MCP リファレンス](docs/en/MCP-Reference.md) · [実行可能なエージェントテスト](examples/testing/mcp/README.md)
+
+## MailDev または MailCatcher から移行する
+
+**SMTP のみを使う場合**は、アプリの接続先を[クイックスタートの受信箱](#ローカルの接続先)の `127.0.0.1:1025` に変更します。同じ Compose ネットワークでは `owlmail:1025` のようにサービス名を使います。ローカルの例では TLS と認証は無効です。暗号化する場合は STARTTLS または暗黙の TLS に対応するリスナーを選びます。
+
+**既存の MailDev REST クライアント**向けの互換機能は既定で無効です。OwlMail に `-maildev-rest-compat` を付けて起動するか、Docker のコンテナ作成時にイメージ名の前に `-e OWLMAIL_MAILDEV_REST_COMPAT=true` を追加します。並行して試す場合は空いているホストポートと別のメール保存用ボリュームを使います。
+
+クライアントの接続先を OwlMail の Web アドレスに変更し、`/api/email` のパスを維持します。メールボックスへのリクエストには設定済みの Web 認証情報を使います。クイックスタートのポートで次のコマンドを実行すると、互換機能が有効なら `true`、既定の設定なら HTTP 404 が返ります。
 
 ```bash
-./owlmail \
-  -https \
-  -https-cert /path/to/cert.pem \
-  -https-key /path/to/key.pem \
-  -web 1080
+curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-### 受信 SMTP 認証モード
+| MailDev 3.0.1 の連携方法 | OwlMail 0.15.6 のネイティブ API への移行 |
+|---|---|
+| `GET /api/email` | `GET /api/v1/emails` はページ単位のオブジェクトを返します。`skip` の代わりに `offset` を使います。 |
+| `GET /api/email/:id` で既読に変更 | `GET /api/v1/emails/:id` は既読状態を維持します。既読にするには `PATCH /api/v1/emails/:id/read` を使います。 |
+| Node.js API または Socket.IO | OwlMail を別プロセスで起動し、リクエストに REST、リアルタイムイベントに `/api/v1/ws` の WebSocket を使います。 |
+| MCP | ツール名と引数の対応を見直します。[リリース版の 7 ツール](docs/en/MCP-Reference.md)は読み取り専用です。 |
 
-`-smtp-user` と `-smtp-password` をどちらも設定しない場合、既定の **NO
-AUTH** モードになります。未認証の配送に加え、SMTP 設定を必須とするアプリの
-ために任意の PLAIN/LOGIN 認証情報も受け入れます。両方を設定すると SMTP AUTH
-が必須になります。片方だけの設定は NO AUTH に戻らず、起動エラーになります。
+[MailDev REST の互換性テスト 16 件](tests/compat/maildev/README.md)のうち、6 件が一致し、10 件に違いがありました。[移行ガイド](docs/ja/Comparison-and-Migration.md)で応答フィールドと転送動作の違いを確認してください。
 
-認証情報を平文接続で送信させない場合は、SMTP TLS とともに
-`-smtp-auth-require-tls`（または `OWLMAIL_SMTP_AUTH_REQUIRE_TLS=true`）を
-有効にします。平文 SMTP では PLAIN/LOGIN を通知せず、受け付けませんが、
-STARTTLS 後および SMTPS では AUTH を利用できます。NO AUTH モードの匿名配送は
-変わりません。有効かつ利用可能な SMTP TLS 設定がない場合、このオプションを
-有効にすると起動に失敗します。
+**MailCatcher** の一部の `/messages` ルートは `-mailcatcher-rest-compat` で有効にします。リアルタイムイベントは別途対応が必要です。
 
-> [!WARNING]
-> NO AUTH は意図的にアクセス制御を提供しません。開発互換性のため
-> PLAIN/LOGIN は TLS なしでも使用できるため、実際の認証情報を使う前に TLS を
-> 有効化し、SMTP リスナーを分離してください。
+## メールイベントの自動処理と実際の受信箱への転送
 
-### Using TLS
+- **Webhooks** `/webhooks` から設定をエクスポートし、`-webhook-config` を付けて再起動します。ページを操作しても稼働中のサービスには反映されません。[フィルター、署名、再試行](docs/en/Webhook-Forwarding.md)と [Compose の実行例](examples/webhooks/soulteary-webhook/README.md)を参照してください。
+
+- **SMTP Relay** 転送前に宛先と[送信時の TLS 設定](docs/en/Operations.md#outgoing-relay-tls-and-deadlines)を選びます。非同期ジョブは完了まで追跡してください。[復旧時](docs/en/Operations.md#upgrading-to-0160-durable-relay)に同じメールが再送されることがあります。
+
+## インストールと基本設定
+
+### バイナリを実行する
+
+最初にポート 1025 と 1080 を解放し、以下の方法から 1 つ選びます。[リリース版バイナリ](https://github.com/soulteary/owlmail/releases)をダウンロードして `owlmail` に改名し、Unix では `chmod +x owlmail` を実行します。`./owlmail -mail-directory ./mail` で起動します。実行には Go、Node.js、Bun は不要です。
+
+ソースからのインストールとビルドには Go 1.27.5 以降が必要です。0.16.0 をインストールする場合は Go のバイナリディレクトリを `PATH` に追加し、`./owlmail` の代わりに `owlmail` を使います。 `go install` で導入した場合は `dev` と表示されることがあります。`go version -m "$(command -v owlmail)"` でモジュールのバージョンを確認できます。
 
 ```bash
-./owlmail \
-  -tls \
-  -tls-cert /path/to/cert.pem \
-  -tls-key /path/to/key.pem \
-  -smtp 1025
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.16.0
+owlmail -mail-directory ./mail
 ```
 
-**Note**: When TLS is enabled, OwlMail also starts an SMTPS server that uses a direct TLS connection (no STARTTLS required) in addition to the regular SMTP server. Its port comes from `-smtps-port` or `OWLMAIL_SMTPS_PORT` and defaults to the privileged port 465, which a process that does not run as root cannot bind; the published container image runs as a non-root user. Set `-smtps-port` to an unprivileged port, or to `0` to start no SMTPS listener and keep STARTTLS on the SMTP port. A failed SMTPS bind stops startup instead of leaving the port silently unserved.
-
-### Using UUID for Email IDs
-
-OwlMail supports two email ID formats:
-
-1. **Default format**: 8-character random string (e.g., `aB3dEfGh`)
-2. **UUID format**: 36-character standard UUID (e.g., `550e8400-e29b-41d4-a716-446655440000`)
-
-Using UUID format provides better uniqueness and traceability, especially useful for integration with external systems.
+この README と同じソースが手元にあれば、クローンは不要です。上流の `main` を試す場合は空のディレクトリで次のコマンドを実行します。
 
 ```bash
-# Enable UUID using command line flag
-./owlmail -use-uuid-for-email-id
-
-# Enable UUID using environment variable
-export OWLMAIL_USE_UUID_FOR_EMAIL_ID=true
-./owlmail
-
-# Use with other configurations
-./owlmail \
-  -use-uuid-for-email-id \
-  -smtp 1025 \
-  -web 1080
+git clone --branch main --depth 1 https://github.com/soulteary/owlmail.git && cd owlmail
 ```
 
-**Notes**:
-- Default uses 8-character random string, compatible with MailDev behavior
-- When UUID is enabled, all newly received emails will use UUID format IDs
-- The API supports both ID formats, allowing normal query, delete, and operation of emails
-- Existing email ID formats will not change; only new emails will use the new ID format
-
-## 🔄 Migrating from MailDev
-
-OwlMail は一般的な MailDev ワークフローを扱いますが、現在のクライアントには
-明示的な修正が必要な場合があります。
-[移行ガイド](./docs/ja/Comparison-and-Migration.md)に従ってください。
-
-### 1. Environment Variable Compatibility
-
-OwlMail は設定表に記載された MailDev 変数を受け付けます。実際に使用する変数を
-すべて確認してください：
+リポジトリのルートでビルドします。`main` の内容は変わるため、オプションのツールを使う前に `./owlmail -h` に `-mcp-extra-tools` があることを確認してください。
 
 ```bash
-# MailDev configuration
-export MAILDEV_SMTP_PORT=1025
-export MAILDEV_WEB_PORT=1080
-export MAILDEV_OUTGOING_HOST=smtp.gmail.com
-
-# OwlMail もこれらの記載済み変数を読み取れる
-./owlmail
+go build -o owlmail ./cmd/owlmail
+./owlmail -mail-directory ./mail
 ```
 
-### 2. API Compatibility
+### 設定ファイルを使う
 
-既存の REST クライアントは、デフォルトで無効な MailDev facade を明示的に
-有効化できます。新規連携ではバージョン付き OwlMail API を使用してください。
-facade に Socket.IO 互換性は含まれません：
+[YAML の設定例](docs/ja/Operations.md)や [JSON の例](docs/en/Operations.md#layered-configuration-files)から始められます。既定値、引数、環境変数は[設定リファレンス](docs/ja/Configuration-Reference.md)にまとめています。
+
+### 診断と稼働確認
+
+既定の設定では `doctor` がオフラインで設定を確認します。起動後は別の端末で `healthcheck` を使って稼働状況を確認し、`--ready` を付けてリクエストを受け付けられるか確認します。
 
 ```bash
-# 既存の MailDev REST クライアント
-OWLMAIL_MAILDEV_REST_COMPAT=true ./owlmail
-curl http://localhost:1080/api/email
-
-# 新規 OwlMail 連携
-curl http://localhost:1080/api/v1/emails
+./owlmail doctor
+./owlmail healthcheck
+./owlmail healthcheck --ready
 ```
 
-### 3. WebSocket Adaptation
+## 用途と運用上の制約
 
-If using WebSocket, you need to change from Socket.IO to standard WebSocket:
+信頼できる開発・CI ネットワーク内で使用し、メールディレクトリごとに書き込むプロセスを 1 つに限定します。認証、HTTPS、ネットワークの制限でメール全体を保護してください。[ストレージ、Docker、リバースプロキシ](docs/en/Operations.md)と[セキュリティモデル](docs/en/Security-Model.md)を参照してください。
 
-```javascript
-// MailDev (Socket.IO)
-const socket = io('/socket.io');
-socket.on('newMail', (email) => { /* ... */ });
+## ドキュメントとフィードバック
 
-// OwlMail (Standard WebSocket)
-const ws = new WebSocket('ws://localhost:1080/socket.io');
-ws.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  if (data.type === 'new') { /* ... */ }
-};
-```
+- [ドキュメント](docs/ja/README.md) · [API と OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/ja/Sendmail.md) · [アーキテクチャ](docs/en/Architecture.md)
+- [0.16.0 リリースノート](docs/en/Release-0.16.0.md) · [前のリリース 0.15.6](docs/en/Release-0.15.6.md) · [変更履歴](CHANGELOG.md)
+- [貢献ガイド](.github/CONTRIBUTING.ja.md) · [再現可能な問題の報告](https://github.com/soulteary/owlmail/issues) · [セキュリティ問題の非公開報告](.github/SECURITY.ja.md)
 
-For detailed migration guide, see: [OwlMail × MailDev × MailCatcher × Mailpit: 機能・API・移行ガイド](./docs/ja/Comparison-and-Migration.md)
+## ライセンスと謝辞
 
-## 🧪 Testing
-
-```bash
-# Run all tests
-go test ./...
-
-# Run tests with coverage
-go test -cover ./...
-
-# Run tests for specific packages
-go test ./internal/api/...
-go test ./internal/mailserver/...
-```
-
-## 📦 Project Structure
-
-```
-OwlMail/
-├── cmd/
-│   └── owlmail/          # Main program entry
-├── internal/
-│   ├── api/              # Web API implementation
-│   ├── common/           # Common utilities (logging, error handling)
-│   ├── maildev/          # MailDev compatibility layer
-│   ├── mailserver/       # SMTP server implementation
-│   ├── outgoing/         # Email relay implementation
-│   ├── types/            # Type definitions
-│   └── webhook/          # Webhook filtering, templates, signing, and delivery
-├── docs/                 # API, operations, webhook, and migration documentation
-├── examples/             # Runnable integration examples
-├── tests/                # Browser and documentation contract tests
-├── web/                  # Web frontend files
-├── go.mod                # Go module definition
-└── README.md             # This document
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- [MailDev](https://github.com/maildev/maildev) - Original project inspiration
-- [emersion/go-smtp](https://github.com/emersion/go-smtp) - SMTP server library
-- [emersion/go-message](https://github.com/emersion/go-message) - Email parsing library
-- [Fiber](https://github.com/gofiber/fiber) - Web framework
-- [gorilla/websocket](https://github.com/gorilla/websocket) - WebSocket library
-
-## 📚 Related Documentation
-
-- [OwlMail 0.15.6 リリースノート](./docs/en/Release-0.15.6.md) ([中文](./docs/zh-CN/Release-0.15.6.md))
-- [統合テスト、CI、AI Agent](./docs/en/Integration-Testing.md) ([中文](./docs/zh-CN/Integration-Testing.md))
-- [MCP リファレンス](./docs/en/MCP-Reference.md)、[アーキテクチャ](./docs/en/Architecture.md)、[セキュリティモデル](./docs/en/Security-Model.md)
-- [実行可能なテスト例](./examples/testing/README.md)
-- [OwlMail 0.9.0 リリースノート](./docs/en/Release-0.9.0.md) ([中文](./docs/zh-CN/Release-0.9.0.md))
-- [変更履歴](./CHANGELOG.md)
-- [OwlMail × MailDev × MailCatcher × Mailpit: 機能・API・移行ガイド](./docs/ja/Comparison-and-Migration.md)
-- [API リファレンス (English)](./docs/en/API-Reference.md)
-- [運用・トラブルシューティング (English)](./docs/en/Operations.md)
-- [Webhook 転送 (English)](./docs/en/Webhook-Forwarding.md)
-- [リリース手順 (English)](./docs/en/Releasing.md)
-- [API リファクタリング記録（履歴）](./docs/ja/internal/API_Refactoring_Record.md)
-
-## 🐛 Issue Reporting
-
-If you encounter any issues or have suggestions, please submit them in [GitHub Issues](https://github.com/soulteary/owlmail/issues).
-
-## ⭐ Star History
-
-If this project helps you, please give it a Star ⭐!
-
----
-
-**OwlMail** — 開発、CI、自動化、AI Agent のためのセルフホスト型メールテストゲートウェイ。🦉
-
-Previous release: [OwlMail 0.14.0](docs/en/Release-0.14.0.md).
-
-Previous release: [0.15.0](./docs/en/Release-0.15.0.md).
+[MIT](LICENSE)。[MailDev](https://github.com/maildev/maildev) に着想を得ました。Go SMTP、MIME、Fiber、WebSocket の各プロジェクトに感謝します。

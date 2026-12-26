@@ -1,7 +1,8 @@
 # CI 快速入门
 
-将 OwlMail 作为一次性 sidecar 运行：等待就绪、执行测试，并在失败时保留日志。
-示例使用 0.15.3 标签以便阅读；需要严格可复现时，请固定已记录的 manifest digest。
+此任务使用稳定版 OwlMail 0.16.0 的一次性容器。如需复现同一镜像，请固定已验证的
+manifest digest。仓库的[集成工作流](../../.github/workflows/integration-examples.yml)
+编译当前检出的源码，运行游标和轮询两组示例。
 
 ## GitHub Actions
 
@@ -17,28 +18,30 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Start OwlMail 0.15.3
+      - name: Start OwlMail 0.16.0
         run: |
           docker run -d --name owlmail-ci \
             -p 127.0.0.1:1025:1025 \
             -p 127.0.0.1:1080:1080 \
-            ghcr.io/soulteary/owlmail:0.15.3
+            ghcr.io/soulteary/owlmail:0.16.0
           for attempt in $(seq 1 30); do
             curl --fail --silent --connect-timeout 2 --max-time 3 \
               http://127.0.0.1:1080/readyz && exit 0
             sleep 1
           done
-          docker logs owlmail-ci
           exit 1
-      - name: Run integration tests
+      - name: Run cursor and polling tests
         env:
           TEST_SMTP_HOST: 127.0.0.1
           TEST_SMTP_PORT: "1025"
           TEST_MAIL_API: http://127.0.0.1:1080
-        run: OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v
-      - name: Preserve OwlMail logs
+        run: |
+          node examples/testing/javascript/run-check.mjs
+          python3 examples/testing/python/run_check.py
+          OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1
+      - name: Preserve container status
         if: failure()
-        run: docker logs owlmail-ci > owlmail.log 2>&1
+        run: docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' owlmail-ci > owlmail.log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
@@ -58,12 +61,12 @@ jobs:
 |---|---|
 | 进程存活 | `GET /healthz` |
 | 依赖就绪 | `GET /readyz` |
-| SMTP 入口 | 端口 1025 接受一封唯一测试邮件 |
-| 邮件断言 | 原生 `/api/v1/emails` 与 `/api/v1/emails/:id` |
-| 失败证据 | OwlMail 日志与应用 Mailer 日志 |
+| SMTP 入口 | 端口 1025 接受两个批次发往同一信封收件人的邮件 |
+| 邮件断言 | `/wait` 返回 `timed_out: false` 且 `/check` 返回 `passed: true` |
+| 失败证据 | 仅保留失败步骤和容器状态，排除邮件内容 |
 
-应等待 readiness，而不是固定睡眠。每次轮询都要设置超时，超时时输出日志并失败，
-不要无限等待。
+游标示例还会验证部分匹配超时和断言失败的情况，即使 HTTP 返回 200 也能识别。
+所有等待均有截止时间。
 
 ## 并行与清理
 

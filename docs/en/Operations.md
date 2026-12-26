@@ -5,22 +5,69 @@ readiness, persistence, webhook capacity, shutdown behavior, and common failure
 modes. See the [API Reference](./API-Reference.md) and
 [Webhook Forwarding](./Webhook-Forwarding.md) for protocol details.
 
-This guide describes OwlMail **0.15.6** and pins that release in Docker examples. It includes `doctor`, configuration-aware `healthcheck`, SMTP-only, cursor/test-run workflows, and expanded storage and outgoing readiness. See the
-[0.15.6 release notes](./Release-0.15.6.md) when upgrading from 0.10.1.
+This guide describes OwlMail **0.16.0** and pins that release in Docker examples. It includes `doctor`, configuration-aware `healthcheck`, SMTP-only, cursor/test-run workflows, and expanded storage and outgoing readiness. See the
+[0.16.0 release notes](./Release-0.16.0.md) for installation and upgrade instructions.
+
+## Personal inboxes and rollback
+
+The [multiuser candidate review](Multiuser-Candidate.md) keeps this release
+standalone. Keep experimental data apart from standalone storage. If an
+ownership, delivery or restore discrepancy appears, stop access and ingestion,
+preserve the affected state and reconcile mail received since the last verified
+snapshot. Follow the [offline recovery procedure](Multiuser-Candidate.md#recovery-and-rollback)
+before considering any reopening. Never point a standalone instance at a
+multiuser mail directory.
 
 ## Layered configuration files
 
-Use `-config PATH` or `OWLMAIL_CONFIG_FILE` to load a flat YAML or JSON object.
-Keys are the documented CLI option names without the leading dash:
+Load a flat YAML or JSON object with `-config PATH` or `OWLMAIL_CONFIG_FILE`.
+Use [option names](./Configuration-Reference.md) without the leading dash.
+In a fresh test directory, save this as `owlmail.yaml`. Use a new mailbox
+because this example removes messages older than seven days, including on
+startup. It limits concurrent SMTP DATA transactions to eight and logs JSON.
 
 ```yaml
 smtp: 1025
 web: 1080
-web-ip: 127.0.0.1
-mail-directory: ./data/mail
-metrics-enabled: true
-log-level: normal
+mail-directory: ./mail
+mail-retention-days: 7
+smtp-max-concurrency: 8
+log-format: json
 ```
+
+For JSON, save the equivalent settings as `owlmail.json` and substitute that filename in the commands below.
+
+```json
+{
+  "smtp": 1025,
+  "web": 1080,
+  "mail-directory": "./mail",
+  "mail-retention-days": 7,
+  "smtp-max-concurrency": 8,
+  "log-format": "json"
+}
+```
+
+Use the [host binary](../../README.md#run-the-binary). Free ports 1025 and 1080
+first. Run the [offline checks](./Configuration-Doctor.md) before starting the
+server. A passing report covers configuration and local recovery records.
+It cannot confirm a live listener or connectivity to external services.
+
+```bash
+./owlmail doctor -config ./owlmail.yaml
+./owlmail -config ./owlmail.yaml
+```
+
+In another terminal, use the same working directory, configuration and environment.
+Check liveness first and then readiness, including cached dependency status.
+
+```bash
+./owlmail healthcheck -config ./owlmail.yaml
+./owlmail healthcheck --ready -config ./owlmail.yaml
+```
+
+To enable local metrics, add `metrics-enabled: true` and keep `web-ip: 127.0.0.1`
+in the YAML file. Use `log-level: normal` for standard verbosity.
 
 Precedence is CLI flags, MailDev-compatible environment aliases, `OWLMAIL_*`
 environment variables, the configuration file, then built-in defaults. Unknown,
@@ -29,6 +76,11 @@ The file is limited to 1 MiB. Keep files containing passwords or object-storage
 credentials out of source control and restrict their filesystem permissions.
 
 ## Mailbox retention and state
+
+Use one writable process per mail directory. Keep the original EML files,
+metadata and delivery records together. The optional `-mail-index-path`
+SQLite query index can be rebuilt from stored messages. S3 holds decoded
+attachments only. See the [storage architecture](./Architecture.md).
 
 OwlMail can enforce age, message-count, and disk-usage limits together:
 
@@ -329,7 +381,25 @@ evictable and do not make the service unready. These dependency failures leave
 `/healthz` and SMTP liveness unchanged. Unconfigured outgoing relay omits this
 check, so an incoming-only deployment does not depend on unused relay storage.
 
+### SMTP-only checks
+
+To run without Web UI, REST, HTTP MCP or HTTP health routes, remove
+Web-only options and use a persistent mail directory. The standalone readiness
+probe must use the same explicit absolute path as the running process.
+
+```bash
+./owlmail -disable-web -mail-directory /absolute/path/to/mail
+# In a second terminal
+./owlmail healthcheck --ready -disable-web -mail-directory /absolute/path/to/mail
+```
+
+The container probe reads the startup configuration snapshot. Use
+`/app/owlmail healthcheck --ready --container` inside the running image.
+
 ### 3. Persistent Docker deployment
+
+Choose one profile at a time. Reuse a named volume only after its previous
+writer has stopped. The examples below share default ports and container names.
 
 ```bash
 docker volume create owlmail-data
@@ -338,10 +408,10 @@ docker run -d \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
-The Docker examples pin the `0.15.6` release image. All commands and readiness checks in this guide are included in that release. The `main` tag follows development builds, while `latest` follows the newest stable release; pin a release or digest for repeatable deployment.
+The Docker examples pin the `0.16.0` release image. All commands and readiness checks in this guide are included in that release. The `main` tag follows development builds, while `latest` follows the newest stable release; pin a release or digest for repeatable deployment.
 
 The image configures OwlMail to listen on `0.0.0.0` inside the container, which
 is what lets the process accept connections from outside its network namespace.
@@ -354,6 +424,43 @@ it: a published port is reached by forwarding, so an `INPUT`-chain rule such as
 configuration. The Dockerfile runs as a non-root user and
 stores mail in `/app/mail`.
 
+#### Persistent Compose alternative
+
+Save this as `compose.yaml` in a new project directory. Compose creates
+a project-specific volume. It will not import the quick-start inbox.
+
+```yaml
+services:
+  owlmail:
+    image: ghcr.io/soulteary/owlmail:0.16.0
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:1080:1080"
+    volumes:
+      - owlmail-data:/app/mail
+    healthcheck:
+      test: ["CMD", "/app/owlmail", "healthcheck", "--ready", "--container"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  owlmail-data:
+```
+
+Run `docker compose up -d --wait`. The probe runs inside the container. Before
+sending mail from the host, also check the published port. Wait for HTTP 200.
+
+```bash
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
+```
+
+Use `127.0.0.1:1025` for SMTP on the host and `http://127.0.0.1:1080` for the inbox.
+An app on the same Compose network uses `owlmail:1025`. Stop this project with
+`docker compose stop` and resume it with the same `up` command. For disposable
+tests, see the [CI Compose example](../../examples/testing/README.md).
+
 ### 4. Web UI protected with fixed credentials
 
 ```bash
@@ -364,7 +471,7 @@ docker run -d \
   -e OWLMAIL_WEB_USER=admin \
   -e OWLMAIL_WEB_PASSWORD='replace-with-a-secret' \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
 Configure both values for stable automation. A username alone causes OwlMail to
@@ -386,13 +493,19 @@ it explicitly instead of trusting client-supplied forwarded headers.
 
 ### 5. Docker behind an Nginx subpath
 
+This Compose fragment assumes an existing Nginx service on the same private
+network. Configure TLS and authentication at the proxy or enable fixed Web
+credentials on OwlMail behind a TLS proxy. Keep the browser-visible host and
+scheme consistent with the [Origin policy](#browser-origin-policy-for-the-web-ui-and-api).
+Preserve the response headers that enforce the [preview CSP](./Security-Model.md#untrusted-message-content).
+
 Keep OwlMail's container port private, configure the same external prefix in
 OwlMail and the proxy, and preserve WebSocket upgrade headers:
 
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.15.6
+    image: ghcr.io/soulteary/owlmail:0.16.0
     environment:
       OWLMAIL_BASE_PATHNAME: /owlmail
       OWLMAIL_WEB_EXTERNAL_SCHEME: https
@@ -548,7 +661,7 @@ credentials. The single value `*` disables validation and cannot be combined
 with an explicit origin. Startup fails on an unparseable value rather than
 falling back to an open endpoint.
 
-The MCP service exposes exactly seven closed-world, read-only tools:
+OwlMail 0.16.0 exposes seven read-only tools when MCP is enabled.
 
 | Tool | Result boundary |
 |---|---|
@@ -560,10 +673,21 @@ The MCP service exposes exactly seven closed-world, read-only tools:
 | `get_latest_email` | The newest one to 20 compact summaries, ordered by mailbox time |
 | `wait_for_email` | Without `after`, waits for new matching delivery; `after` replays retained mail after a cursor and then waits |
 
-There are no MCP tools for deleting, marking read, relaying, forwarding,
-changing configuration, or reloading the mailbox. There is no dedicated
-decoded-attachment download tool; raw MIME returned by `get_email_source`
-may contain attachment payloads.
+**Optional HTTP tools.** On an isolated standalone HTTP instance, configure
+both Web credentials, keep both Origin checks enabled and add just the required
+names to `-mcp-extra-tools`. Start with `get_attachment,check_email`. Add
+`mark_email_read` or `delete_email` only when the client needs that operation.
+Restart, check `tools/list` and run the [agent tests](../../examples/testing/mcp/README.md)
+on disposable mail. Remove the list and restart to restore the default seven.
+Directory stdio always keeps those seven tools.
+
+Before deleting, display the preview and ask the operator to confirm the exact
+ID. Cancellation must stop the client before it sends `dry_run: false`. A
+preview reserves no lock. If a request fails, inspect the same ID and any
+pending Relay job before retrying. Revocation cannot recover deleted mail.
+See [MCP reference](MCP-Reference.md) for storage recovery behavior.
+
+The default `get_email_source` can return raw MIME containing attachment data.
 `list_emails` and `search_emails` reuse `QueryEmailPreviews`; `get_email` and
 `list_attachments` use the mailbox's deep-copy `GetEmail` boundary rather than
 maintaining a second index or returning internal pointers.
@@ -670,10 +794,10 @@ Example web HTTPS:
   -https-key ./certs/web-key.pem
 ```
 
-The 0.15.6 image's built-in check runs `owlmail healthcheck --container`.
+The 0.16.0 image's built-in check runs `owlmail healthcheck --container`.
 The original 0.10.1 image instead runs a fixed HTTP 1080 `/healthz` probe; if
 that release uses HTTPS or another Web port, supply a matching Docker
-healthcheck command. The 0.15.6 PID 1
+healthcheck command. The 0.16.0 PID 1
 server writes a private, credential-free startup record in `/tmp`, containing
 its effective listener, mode, mail directory, base pathname and public HTTPS
 certificate. The probe reads this immutable record and verifies the current
@@ -704,7 +828,7 @@ docker run -d \
   -e OWLMAIL_SMTPS_PORT=2465 \
   -e OWLMAIL_TLS_CERT=/certs/smtp-cert.pem \
   -e OWLMAIL_TLS_KEY=/certs/smtp-key.pem \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
 The image runs as a non-root user, so the default port 465 is privileged and
@@ -793,6 +917,31 @@ deadlines. Configure them with the corresponding
 TLS, AUTH, and envelope, 30 seconds for DATA, and 5 seconds for QUIT. A caller
 context deadline that expires sooner always wins and closes the connection.
 
+### Recipient rules and job status
+
+Configure `-outgoing-host`, port and TLS before the first test. Use an isolated
+SMTP receiver. Start with manual relay, then enable `-auto-relay` only if every
+matching new message should be forwarded. To filter original SMTP envelope
+recipients, save a JSON array as `rules.json` and pass `-auto-relay-rules ./rules.json`
+at startup.
+
+```json
+[{"deny":"*@example.test"},{"allow":"qa@example.test"}]
+```
+
+Only `qa@example.test` matches this example. With any `allow` rule, unmatched
+recipients are excluded. OwlMail evaluates all `deny` patterns first, then
+all `allow` patterns, regardless of file order. Matching ignores case and
+supports a single `*` wildcard. An explicit manual destination or
+`-auto-relay-addr` selects a replacement address directly. Review these targets
+separately. See the [MailDev rule comparison](./Comparison-and-Migration.md#maildev-migration).
+
+The native API returns HTTP 202 when it accepts a job. Follow `statusUrl` or
+query `GET /api/v1/relay-jobs/:jobID`. A `succeeded` result confirms downstream
+SMTP acceptance. Final inbox placement remains unknown. Keep the mail
+directory persistent for [recovery](./Relay-Recovery.md) and reconcile receipts
+before retrying a delivery with an uncertain outcome.
+
 ## Webhook capacity profiles
 
 `-webhook-max-concurrency` is process-wide across all targets and messages and
@@ -868,9 +1017,9 @@ normalize values or fail later during listener setup. Treat startup and operatio
 warnings as actionable, and verify both health endpoints, SMTP receipt, and
 attachment download after configuration changes.
 
-## Upgrading to 0.15.6 durable Relay
+## Upgrading to 0.16.0 durable Relay
 
-Read the [0.15.6 upgrade and rollback procedure](Release-0.15.6.md#upgrade-compatibility-and-rollback) before starting a newer binary against existing Relay state. Rehearse against an isolated copy with real outbound destinations disabled. Recovery can resume pending delivery, and delivery remains at least once. Rollback requires the pre-upgrade complete backup and reconciliation of downstream receipts; do not share writable state between versions.
+Read the [0.16.0 upgrade and rollback procedure](Release-0.16.0.md#upgrade-compatibility-and-rollback) before starting a newer binary against existing Relay state. Rehearse against an isolated copy with real outbound destinations disabled. Recovery can resume pending delivery, and delivery remains at least once. Rollback requires the pre-upgrade complete backup and reconciliation of downstream receipts; do not share writable state between versions.
 
 ## Backup and upgrade procedure
 
@@ -894,7 +1043,7 @@ tags are intentionally moving.
 | Browser repeatedly asks for credentials | Confirm the effective username/password; a generated password changes on restart; clear stale browser credentials if needed |
 | SMTP returns `530 Authentication required` | Authenticate with the configured username/password, or remove both values to intentionally use NO AUTH mode |
 | OwlMail fails after setting one SMTP credential | Configure both `-smtp-user` and `-smtp-password`, or remove both; partial credentials never fall back to NO AUTH |
-| Container is unhealthy with HTTPS | For 0.15.6, inspect healthcheck output, startup configuration, certificate validity/read permissions and the PID 1/exec-entrypoint requirement |
+| Container is unhealthy with HTTPS | For 0.16.0, inspect healthcheck output, startup configuration, certificate validity/read permissions and the PID 1/exec-entrypoint requirement |
 | Browser notification does not appear | Enable it from the inbox, use HTTPS or localhost, and restore site permission in browser settings |
 | Webhook delivery is slow | Check receiver latency, timeout and retry settings; lower retries or fix the receiver before raising concurrency |
 | SMTP works but direct SMTPS does not | Publish the `-smtps-port` port, check certificate paths and runtime permission to bind a privileged port |
@@ -907,7 +1056,7 @@ Useful checks:
 
 ```bash
 docker logs --tail 200 owlmail
-# OwlMail 0.15.6 includes this configuration-aware probe.
+# OwlMail 0.16.0 includes this configuration-aware probe.
 docker exec owlmail /app/owlmail healthcheck --container
 curl --fail http://localhost:1080/healthz
 curl -u admin:secret http://localhost:1080/api/v1/version
@@ -915,7 +1064,7 @@ curl -u admin:secret http://localhost:1080/api/v1/version
 
 ## OS-selected ports for parallel tests
 
-OwlMail 0.15.6 accepts `-smtp 0` and `-web 0` to let the operating
+OwlMail 0.16.0 accepts `-smtp 0` and `-web 0` to let the operating
 system allocate independent listener ports. Omitted options still use 1025 and
 1080. `-smtps-port 0` continues to disable the implicit TLS listener; outgoing
 SMTP ports must remain between 1 and 65535.

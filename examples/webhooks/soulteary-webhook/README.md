@@ -1,111 +1,136 @@
-# OwlMail + `soulteary/webhook`
+# OwlMail 0.16.0 + `soulteary/webhook:runner-7.3.4`
 
-Version-pinned commands target 0.15.3; use them after the release workflow makes artifacts available. See the [release notes](../../../docs/en/Release-0.15.3.md).
+Send one test email to OwlMail and watch [WebHook](https://github.com/soulteary/webhook)
+verify the HMAC-SHA256 signature, map JSON fields to environment variables and
+run `print-email.sh`. The script prints a summary without forwarding the email.
 
-This runnable example sends each new OwlMail message to
-[`soulteary/webhook`](https://github.com/soulteary/webhook), verifies the exact
-request body with HMAC-SHA256, maps JSON fields into command environment
-variables, and runs `print-email.sh`.
+[Compose](compose.yaml) pins `ghcr.io/soulteary/owlmail:0.16.0` and
+`soulteary/webhook:runner-7.3.4`. The runner supplies `/bin/sh` for the script
+and BusyBox `wget` for the health check. UID/GID 65532 must be able to read the
+hook template and script and execute the script.
 
-The Compose demo intentionally pins both released components: OwlMail `0.15.3`
-and WebHook `runner-7.3.4`. This keeps the example reproducible instead of rebuilding
-OwlMail from a moving `main` branch.
+## Terminal 1 — start the stack
 
-The `runner` variant is required: the hook executes `/bin/sh` through `print-email.sh`, and its healthcheck uses BusyBox `wget`. The unprefixed/core 7.3.4 image has neither shell nor wget. Both mounted files must remain readable, and `print-email.sh` executable, by UID/GID 65532.
+Use Docker Compose, Bash, OpenSSL and curl 7.71+ with SMTP support.
+Free host ports `1025` (SMTP) and `1080` (Web UI) and check that `9000` (WebHook)
+is available. If the [quick start](../../../README.md) container is running,
+use `docker stop owlmail` first. Stop any host OwlMail process using those ports.
 
-Upgrading an existing demo keeps the same HMAC secret, hook mapping and loopback ports. Stop the old stack before recreating it. If a mail volume was added, back it up completely before the OwlMail 0.13 upgrade and read the [durable Relay upgrade/rollback notes](../../../docs/en/Release-0.15.3.md#upgrade-compatibility-and-rollback). Outbound delivery remains at least once.
-
-## Files
-
-| File | Used by | Purpose |
-|---|---|---|
-| [`owlmail.json`](./owlmail.json) | OwlMail | Environment-backed target URL and HMAC secret, retry policy, and custom JSON body. |
-| [`hooks.json.tmpl`](./hooks.json.tmpl) | `soulteary/webhook` | Hook, payload mapping, and `X-OwlMail-Signature` verification. |
-| [`print-email.sh`](./print-email.sh) | `soulteary/webhook` | Side-effect-free demo command that prints mapped fields. |
-| [`compose.yaml`](./compose.yaml) | Docker Compose | Starts released OwlMail and WebHook images on one private network. |
-
-## Start the stack
-
-From this directory:
+From the repository root, run the following and keep Compose in the foreground.
 
 ```bash
-cd examples/webhooks/soulteary-webhook
-export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+cd examples/webhooks/soulteary-webhook &&
+export OWLMAIL_WEBHOOK_SECRET="$(openssl rand -hex 32)" &&
+test -n "$OWLMAIL_WEBHOOK_SECRET" &&
 docker compose up
 ```
 
-The Compose file has a development-only fallback secret so the demo can start,
-but set your own random value whenever the ports are reachable by another
-machine. The same secret is passed to both containers.
+Both containers share the generated secret. The fallback in `compose.yaml`
+is public and only for local demos. Compose waits for WebHook's `/health`
+before starting OwlMail. All three host ports bind to `127.0.0.1`.
+Use synthetic messages only. The demo enables `DEBUG` and `VERBOSE` and
+logs may contain email data.
 
-OwlMail explicitly uses `OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8`, its safe default.
-Keep the limit sized to downstream capacity. Set it to `0` only when unlimited
-webhook delivery is intentional and the receiving system can absorb it.
+If WebHook reports `operation not permitted` for `/app/hooks.json.tmpl`,
+check that the container engine can read the host directory. Run
+`docker compose down` in the original directory. Copy `compose.yaml`,
+`hooks.json.tmpl`, `print-email.sh` and `owlmail.json` together to a directory
+shared with the engine, preserving the script's executable bit. In that
+directory, repeat the startup commands above starting with `export`.
 
-`soulteary/webhook` starts in template mode so `getenv` can inject the secret,
-command, and working directory into the hook definition. The Hook waits for the
-demo command and captures its output, so command failures become non-2xx
-responses to OwlMail. Debug logging is enabled for this local demo; disable
-`DEBUG` (and normally `VERBOSE`) in production because mapped email values can
-appear in logs.
+## Terminal 2 — send a test message
 
-## Send a message
-
-In another terminal:
+In a second terminal, check that OwlMail is ready.
 
 ```bash
-printf 'From: monitor@example.test\r\nTo: ops@example.test\r\nSubject: Demo alert\r\n\r\nThe integration works.\r\n' \
-  | curl --url smtp://127.0.0.1:1025 \
-      --mail-from monitor@example.test \
-      --mail-rcpt ops@example.test \
-      --upload-file -
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
 ```
 
-Open `http://localhost:1080` to inspect the stored email and
-`http://localhost:1080/webhooks` to inspect, import, validate, or generate the
-OwlMail webhook configuration. The Compose output for the `webhook` service
-prints the verified mapped event.
+Wait for `HTTP 200`, then send one message.
 
-If the secrets differ or the request body changes after signing,
-`soulteary/webhook` rejects the trigger and the command does not run. OwlMail
-logs the non-2xx delivery result and retries according to `owlmail.json`. Keep
-real handlers idempotent and use the email ID as a deduplication key.
+```bash
+curl --url smtp://127.0.0.1:1025 --noproxy '*' --crlf --max-time 10 \
+  --mail-from monitor@example.test \
+  --mail-rcpt ops@example.test \
+  --upload-file - <<'MAIL'
+From: monitor@example.test
+To: ops@example.test
+Subject: Demo alert
+Content-Type: text/plain; charset=utf-8
+
+The integration works.
+MAIL
+```
+
+Open the [inbox](http://127.0.0.1:1080) and select **Demo alert**.
+Check the `webhook` service output in terminal 1 for the hook invocation.
+The script prints `event: email.received`, `title: Demo alert` and
+`message: The integration works.` The [configuration editor](http://127.0.0.1:1080/webhooks)
+can import and validate `owlmail.json`. Restart OwlMail to apply file changes.
 
 ## Stop and clean up
 
+In terminal 1 press Ctrl+C, then run these commands in the example directory.
+
 ```bash
 docker compose down
+unset OWLMAIL_WEBHOOK_SECRET
 ```
 
-No mail volume is configured, so the demo's captured mail is removed with its
-container. Add a volume at `/app/mail` when persistence is wanted.
+The demo configures no persistent mail volume. Removing its container discards
+the test inbox. If you stopped the quick start container, run `docker start owlmail`
+and check `/readyz` again.
 
-For a non-container setup, run `soulteary/webhook` from this directory:
+## How delivery works
+
+- [`owlmail.json`](owlmail.json) posts JSON to `http://webhook:9000/hooks/owlmail`
+  on the Compose network. The timeout is 5 seconds per attempt. Network errors,
+  HTTP 408, 425, 429 and 5xx responses can trigger up to two retries. Real
+  handlers should deduplicate on `X-OwlMail-Delivery-ID`.
+- [`hooks.json.tmpl`](hooks.json.tmpl) checks the body-only `X-OwlMail-Signature`
+  before running [`print-email.sh`](print-email.sh). Check both secrets and
+  the exact request body if the script never runs. This compatibility signature
+  does not prevent replay. New receivers should verify `X-OwlMail-Signature-V2`
+  and reject stale timestamps and reused nonces.
+- `OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8` limits concurrent HTTP requests across
+  all targets. Set it to `0` only if the receiver can handle unlimited concurrency.
+
+## Run without containers
+
+On an isolated test host, stop the Compose stack and open two shells in
+`examples/webhooks/soulteary-webhook`. Set the same random `OWLMAIL_WEBHOOK_SECRET`
+privately in both environments. With both binaries on your `PATH`, start WebHook
+in the first shell.
 
 ```bash
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
 export OWLMAIL_WEBHOOK_COMMAND="$PWD/print-email.sh"
 export OWLMAIL_WEBHOOK_WORKDIR="$PWD"
 webhook -template -hooks hooks.json.tmpl -verbose -debug
 ```
 
-In another terminal, pass OwlMail the local Hook URL and the same secret:
+Start OwlMail in the second shell. Use a third shell for the readiness check
+and test message above.
 
 ```bash
 export OWLMAIL_WEBHOOK_URL='http://127.0.0.1:9000/hooks/owlmail'
-export OWLMAIL_WEBHOOK_SECRET='replace-with-a-long-random-secret'
 export OWLMAIL_WEBHOOK_MAX_CONCURRENCY=8
 owlmail -webhook-config owlmail.json
 ```
 
-The example binds every host port to `127.0.0.1`; do not remove that boundary on
-a shared host. In production, the HTTP UIs may be placed behind an authenticated
-reverse proxy, and OwlMail Web Basic Auth should remain enabled. This does not
-protect SMTP: keep port 1025 bound to a trusted interface or isolate it with
-network policy, a firewall, or a private tunnel. Retain HMAC verification,
-restrict allowed command paths, bound execution and concurrency, and avoid
-logging full email bodies.
+## Upgrade or roll back
 
-[中文说明](./README.zh-CN.md) ·
+Stop the previous stack first. Keep its shared secret, hook mapping and loopback
+bindings. If you mounted a volume at `/app/mail`, back up the entire volume
+while stopped. OwlMail 0.16.0 keeps the 0.15.5 storage format. To roll back,
+restore the previous image or binary. See [0.16.0 upgrade and rollback](../../../docs/en/Release-0.16.0.md#upgrade-compatibility-and-rollback).
+
+An authenticated HTTP reverse proxy can protect the Web UI. This does not
+protect SMTP. Restrict port 1025 to a trusted interface or isolate it with
+network policy, a firewall, or a private tunnel. Outside the demo, enable Web
+Basic Auth, disable debug logging, restrict command paths and limit execution time.
+
+[中文说明](README.zh-CN.md) ·
 [Webhook forwarding reference](../../../docs/en/Webhook-Forwarding.md) ·
 [WebHook-side integration guide](https://github.com/soulteary/webhook/blob/main/docs/en-US/OwlMail-Integration.md)

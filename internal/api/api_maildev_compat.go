@@ -156,7 +156,7 @@ func (api *API) mailDevDeleteEmail(c fiber.Ctx) error {
 	if _, err := api.mailServer.GetEmail(id); err != nil {
 		return mailDevError(c, http.StatusNotFound, "Email was not found")
 	}
-	err := api.relayService.ProtectSourceDeletion([]string{id}, func() error { return api.mailServer.DeleteEmail(id) })
+	err := api.mailServer.DeleteEmailProtected(api.relayService, id, false)
 	if errors.Is(err, relay.ErrSourceInUse) || errors.Is(err, mailserver.ErrEmailSourceInUse) {
 		return mailDevError(c, http.StatusConflict, "Email has a pending relay job")
 	}

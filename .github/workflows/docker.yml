@@ -115,6 +115,22 @@ jobs:
             exit 1
           fi
 
+          # An emulated entrypoint can put QEMU at PID 1 instead of OwlMail.
+          # Check the host, daemon and image before recording native probe results.
+          host="$(uname -s)/$(uname -m)"
+          engine="$(docker info --format '{{.OSType}}/{{.Architecture}}')"
+          platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${SMOKE_IMAGE}")"
+          pid1="$(docker exec "$container" sh -c 'tr "\000" "\n" < /proc/1/cmdline | head -n 1')"
+          printf 'host=%s engine=%s image=%s pid1=%s tree=%s\n' \
+            "$host" "$engine" "$platform" "$pid1" "$(git rev-parse 'HEAD^{tree}')"
+          [[ "$host" == Linux/x86_64 && "$platform" == linux/amd64 ]]
+          [[ "$engine" == linux/x86_64 || "$engine" == linux/amd64 ]]
+          [[ "$pid1" == /app/owlmail ]]
+          docker exec "$container" /app/owlmail healthcheck --container
+          docker exec "$container" /app/owlmail healthcheck --container --ready
+          docker exec "$container" sha256sum /app/owlmail
+          echo "Native amd64 container health and readiness probes passed"
+
           # The build arguments reach the binary through -ldflags, so a base
           # image whose toolchain drops them still starts but reports nothing.
           version_json="$(curl --fail --silent --show-error "${TEST_MAIL_API}/api/v1/version")"

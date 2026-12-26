@@ -1,4 +1,4 @@
-// Package mcpserver exposes OwlMail's mailbox through a read-only MCP server.
+// Package mcpserver exposes OwlMail's mailbox through a default read-only MCP server.
 package mcpserver
 
 import (
@@ -32,8 +32,9 @@ const (
 	protocolVersionHeader = "Mcp-Protocol-Version"
 )
 
-// Options configures the read-only MCP endpoint.
+// Options configures the MCP endpoint.
 type Options struct {
+	ExtraTools           ExtraTools
 	SessionTimeout       time.Duration
 	ShutdownTimeout      time.Duration
 	WebBaseURL           string
@@ -47,6 +48,7 @@ type Options struct {
 type Service struct {
 	mailbox         *mailserver.MailServer
 	server          *mcp.Server
+	httpOnly        bool
 	legacyHandler   *mcp.StreamableHTTPHandler
 	modernHandler   *mcp.StreamableHTTPHandler
 	sessionTimeout  time.Duration
@@ -63,10 +65,16 @@ type Service struct {
 	closeErr  error
 }
 
-// New creates a read-only MCP service backed by the existing mailbox store.
+// New creates an MCP service backed by the existing mailbox store.
 func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 	if mailbox == nil {
 		return nil, fmt.Errorf("mail server is nil")
+	}
+	if mailbox.RequiresOwnership() {
+		return nil, fmt.Errorf("MCP is unavailable in multiuser mode")
+	}
+	if mailbox.IsReadOnly() && len(options.ExtraTools.names) > 0 {
+		return nil, fmt.Errorf("MCP extra tools are unavailable to read-only directory observers")
 	}
 	if options.SessionTimeout <= 0 {
 		return nil, fmt.Errorf("MCP session timeout must be positive")
@@ -99,6 +107,7 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 
 	service := &Service{
 		mailbox:         mailbox,
+		httpOnly:        len(options.ExtraTools.names) != 0,
 		sessionTimeout:  options.SessionTimeout,
 		shutdownTimeout: options.ShutdownTimeout,
 		maxWaitTimeout:  options.MaxWaitTimeout,
@@ -115,10 +124,11 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 		Version: implementationVersion,
 	}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{},
-		Instructions: "Read-only access to the OwlMail test mailbox. No tool can delete, mark, relay, forward, or otherwise modify mail.",
+		Instructions: options.ExtraTools.instructions(),
 		GetSessionID: rand.Text,
 	})
 	registerTools(server, mailbox, service)
+	options.ExtraTools.register(server, mailbox)
 	registerResources(server, mailbox, service)
 	registerPrompts(server, service)
 	service.server = server
@@ -147,6 +157,9 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 func (service *Service) RunStdio(ctx context.Context) error {
 	if service == nil || service.server == nil {
 		return fmt.Errorf("MCP service is not initialized")
+	}
+	if service.httpOnly {
+		return fmt.Errorf("MCP extra tools require the authenticated HTTP transport")
 	}
 	return service.server.Run(ctx, &mcp.StdioTransport{})
 }

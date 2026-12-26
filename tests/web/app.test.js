@@ -2128,7 +2128,7 @@ test('multiuser polling adds bounded jitter without changing immediate refresh o
     h.run('document.hidden=false');
     h.documentListeners.get('visibilitychange')();
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.deepEqual(Array.from(h.run('pollDelays')), [15750, 0]);
+    assert.deepEqual(Array.from(h.run('pollDelays')), [15750, 10000, 0]);
     assert.equal(h.fetchRequests.length, 1);
     assert.match(h.fetchRequests[0].url, /\/settings$/);
     const standalone = createHarness();
@@ -2202,4 +2202,165 @@ test('queued refresh uses latest page and filter and does not survive session ex
     assert.equal(urls.length,count);
     assert.equal(h.run('state.emails.length'),0);
     assert.equal(h.run('multiuserAuthExpired'),true);
+});
+
+function identityResponse(marker) {
+    return {
+        ok: true, status: 200,
+        headers: { get: key => key === 'x-owlmail-identity' ? marker : 'application/json' },
+        json: async () => ({ mailbox_state: 'ready' })
+    };
+}
+
+test('only the latest foreground check may reveal a paused mailbox, including when polling is off', async () => {
+    const pending = [];
+    const h = createHarness({ multiuserMode: true, fetchImpl: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) });
+    h.run(`multiuserPollingEnabled=false; multiuserResponseIdentity='alice';
+        state.currentEmail={id:'private'}; state.emails=[state.currentEmail]; startMultiuserPolling();`);
+    const change = hidden => {
+        h.run('document.hidden=' + hidden);
+        return h.documentListeners.get('visibilitychange')();
+    };
+    await change(true);
+    assert.equal(h.run('document.documentElement.hidden'), true);
+    const first = change(false);
+    await change(true);
+    const second = change(false);
+    pending[0].resolve(identityResponse('bob'));
+    await first;
+    assert.equal(h.run('multiuserAuthExpired'), false);
+    assert.equal(h.run('document.documentElement.hidden'), true);
+    pending[1].resolve(identityResponse('alice'));
+    await second;
+    assert.equal(h.run('document.documentElement.hidden'), false);
+    assert.equal(h.run('state.currentEmail.id'), 'private');
+    await change(true);
+    const third = change(false);
+    pending[2].reject(new Error('offline'));
+    await third;
+    assert.equal(h.run('document.documentElement.hidden'), false);
+    assert.equal(h.run('state.currentEmail'), null);
+    assert.equal(h.run('state.emails.length'), 0);
+    assert.equal(h.run('personalMailboxStatus.mailbox_state'), 'unavailable');
+    assert.equal(h.run('multiuserPollTimer'), null);
+    assert.equal(h.fetchRequests.length, 3);
+});
+
+test('a failed mailbox identity check discards the previous view and supports retry', async () => {
+    for (const background of [true, false]) {
+        let offline = true;
+        const h = createHarness({ multiuserMode: true, fetchImpl: async () => {
+            if (offline) throw new Error('offline');
+            return identityResponse('alice');
+        } });
+        h.run(`multiuserResponseIdentity='alice'; state.currentEmail={id:'private'};
+            state.emails=[state.currentEmail]; state.total=1; selectedMailIDs.add('private');
+            emailSourceCache.set('private','body'); state.searchQuery='secret'; mailboxFilters={to:'alice'};
+            API.getEmailPreviews=async()=>({previews:[],total:0});`);
+        await h.run('loadEmails({background:' + background + '})');
+        assert.equal(h.run('state.currentEmail'), null);
+        assert.equal(h.run('state.emails.length + selectedMailIDs.size + state.total + emailSourceCache.size'), 0);
+        assert.equal(h.run('state.searchQuery + Object.keys(mailboxFilters).join()'), '');
+        assert.equal(h.run('multiuserResponseIdentity'), 'alice');
+        assert.equal(h.run('multiuserAuthExpired'), false);
+        assert.equal(h.run('multiuserPollFailures'), 1);
+        assert.equal(h.run('personalMailboxStatus.mailbox_state'), 'unavailable');
+        offline = false;
+        await h.run('refreshMailbox()');
+        assert.equal(h.run('multiuserPollFailures'), 0);
+        assert.equal(h.run('personalMailboxStatus.mailbox_state'), 'ready');
+    }
+});
+
+test('a preview interruption after successful verification preserves the same user’s selection', async () => {
+    const h = createHarness({ multiuserMode: true, fetchImpl: async () => identityResponse('alice') });
+    h.run(`multiuserResponseIdentity='alice'; state.currentEmail={id:'private'};
+        state.emails=[state.currentEmail]; API.getEmailPreviews=async()=>{throw new Error('offline')};`);
+    await h.run('loadEmails({ background:true })');
+    assert.equal(h.run('state.currentEmail.id'), 'private');
+    assert.equal(h.run('state.emails.length'), 1);
+    assert.equal(h.run('multiuserPollFailures'), 1);
+});
+
+test('a stalled preview body times out, releases the queue and backs off once per failed round', async () => {
+    let stalled = true;
+    const h = createHarness({ multiuserMode: true, fetchImpl: async (url, { signal }) => {
+        const response = identityResponse('alice');
+        if (stalled && url.includes('/preview')) response.json = () => new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+        });
+        return response;
+    } });
+    h.run(`let timerID=0; const timers=new Map();
+        setTimeout=(fn,delay)=>{ timers.set(++timerID,{fn,delay});return timerID; };
+        clearTimeout=id=>timers.delete(id);`);
+    for (const failures of [1, 2, 3, 4, 4]) {
+        const loading = h.run('loadEmails({background:true})');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(h.run('timers.size'), 1);
+        assert.equal(h.run('timers.get(timerID).delay'), 10000);
+        h.run('timers.get(timerID).fn()');
+        await loading;
+        assert.equal(h.run('timers.size'), 0);
+        assert.equal(h.run('emailListActiveSequence'), null);
+        assert.equal(h.run('multiuserPollFailures'), failures);
+    }
+    stalled = false;
+    await h.run('refreshMailbox()');
+    assert.equal(h.run('multiuserPollFailures'), 0);
+    assert.equal(h.run('timers.size'), 0);
+});
+
+test('a failed identity response counts only once per poll', async () => {
+    const h = createHarness({ multiuserMode: true, fetchImpl: async () => ({
+        ...identityResponse('alice'), ok: false, status: 503
+    }) });
+    for (const failures of [1, 2, 3]) {
+        await h.run('loadEmails({background:true})');
+        assert.equal(h.run('multiuserPollFailures'), failures);
+    }
+});
+
+test('a poll finishing across a tab switch cannot delay or replace the foreground refresh', async () => {
+    for (const returnBeforeResponse of [false, true]) {
+        const pending = [];
+        const h = createHarness({ multiuserMode: true, fetchImpl: url => {
+            if (url.includes('/preview')) return identityResponse('alice');
+            return new Promise(resolve => pending.push(resolve));
+        } });
+        h.run(`let timerID=0; const timers=new Map();
+            setTimeout=(fn,delay)=>{ timers.set(++timerID,{fn,delay});return timerID; };
+            clearTimeout=id=>timers.delete(id); startMultiuserPolling();`);
+        const change = hidden => {
+            h.run('document.hidden=' + hidden);
+            return h.documentListeners.get('visibilitychange')();
+        };
+        const poll = h.run('const tick=timers.get(1);timers.delete(1);tick.fn()');
+        await change(true);
+        let resumed;
+        if (returnBeforeResponse) resumed = change(false);
+        pending.shift()(identityResponse('alice'));
+        await poll;
+        if (!returnBeforeResponse) {
+            assert.equal(h.fetchRequests.length, 1);
+            resumed = change(false);
+        }
+        pending.shift()(identityResponse('alice'));
+        await resumed;
+        assert.deepEqual(Array.from(h.run('[...timers.values()].map(timer=>timer.delay)')), [0]);
+    }
+});
+
+test('an interrupted multiuser detail releases its own loading state after the mailbox is cleared', async () => {
+    const h = createHarness({ multiuserMode: true, fetchImpl: (_, { signal }) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+    }) });
+    h.run('let timeoutDetail;setTimeout=fn=>{timeoutDetail=fn;return 1;};');
+    const detail = h.run("loadEmailDetail('old')");
+    h.run('mailboxIdentityUnavailable();timeoutDetail();');
+    await detail;
+    assert.equal(h.run("loadingCounts.has('emailDetail')"), false);
+    assert.equal(h.emailDetail.inert, false);
+    assert.equal(h.run('state.currentEmail'), null);
+    assert.equal(h.alerts.length, 0);
 });

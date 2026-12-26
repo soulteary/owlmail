@@ -1,11 +1,16 @@
 # AI agent testing
 
-OwlMail gives coding agents a bounded, read-only view of captured test mail.
-The agent can wait for delivery, inspect a message, and extract a verification
-code or link without receiving tools that delete, mark, relay, forward, reload,
-or reconfigure the mailbox.
+By default, an agent can wait for delivery, inspect a message and extract
+a verification code or link through seven read-only MCP tools. This workflow
+works with [OwlMail 0.16.0](./Release-0.16.0.md) and the current checkout.
+OwlMail 0.16.0 also offers four optional tools over authenticated HTTP.
+The [0.11.1 release notes](./Release-0.11.1.md) document the addition of
+delivery cursors and test-run filters to both MCP transports.
 
-All seven tools, both transports and the cursor-based workflow below are available in OwlMail **0.15.3**. The original `v0.10.1` supports only live delivery waits and searching captured messages.
+Run the [Go SDK example](../../examples/testing/mcp/README.md) to exercise
+HTTP and stdio with a compiled OwlMail binary, synthetic SMTP deliveries
+and no external model. It checks registration links, reset code format,
+invoice metadata, a normal timeout and the final unread state.
 
 ## Choose a transport
 
@@ -16,11 +21,10 @@ All seven tools, both transports and the cursor-based workflow below are availab
 
 ### Streamable HTTP
 
+Stop any instance using ports 1025 and 1080. Set a nonempty `OWLMAIL_WEB_PASSWORD` in this shell. The local server uses `./mail`, separate from the Docker quick-start volume. After starting it, repeat step 2 of the [quick start](../../README.md#quick-start-receive-your-first-email) in another terminal and ask the agent to find **Hello OwlMail**.
+
 ```bash
-./owlmail \
-  -mcp-enabled \
-  -web-user agent \
-  -web-password test-only-secret
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail
 ```
 
 Connect the MCP client to `http://127.0.0.1:1080/mcp` and supply the Basic Auth
@@ -49,7 +53,9 @@ retention cleanup.
 
 ## Reliable agent workflow
 
-Use a cursor to avoid a race with fast application delivery:
+Use a [delivery cursor](./Delivery-Waits-and-Test-Runs.md) to include mail
+delivered before the wait starts. Get the cursor and wait in the same OwlMail
+process. A separate stdio observer has its own cursors.
 
 1. Create a unique recipient and, optionally, an `X-OwlMail-Run-ID` test group.
 2. Call `list_emails` and save its `cursor` before triggering the application.
@@ -58,7 +64,7 @@ Use a cursor to avoid a race with fast application delivery:
    `run_id`, subject, or text filter. Do not combine `after` with substring `to`.
 5. Require `matched: true` and `timed_out: false`, then use `email.id` with
    `get_email`; keep `include_html=false` unless plain text lacks the value.
-6. Report the assertion and `web_url`; never request a mailbox mutation.
+6. In the default workflow, report the assertion and `web_url` only.
 
 Example instruction:
 
@@ -70,24 +76,49 @@ result, extract the verification URL from plain text, and return the Web link.
 ```
 
 The built-in `registration_verification_email`, `password_reset_email`, and
-`wait_for_delivery` prompts encode the waiting side of this sequence and assume
-the application trigger runs concurrently: they use the live, new-delivery-only
-wait and do not automatically supply a cursor. That is also the original 0.10.1
-flow. A strictly serial 0.10.1 client should trigger first, then use
-`search_emails` for the unique recipient rather than wait for mail that may
-already have arrived. `get_latest_email` can inspect up to 20 recent messages,
-but the caller must verify the recipient before selecting one. In 0.15.3, the
-cursor flow above supports serial triggers. Empty filters are broad; prefer a
-unique recipient to prevent selecting unrelated mail.
+`wait_for_delivery` prompts start a live wait without a cursor. Trigger the
+application concurrently while that wait is active. A serial client should
+use the cursor sequence above. If the trigger has already run without a
+cursor, use `search_emails` for the unique recipient or verify the recipient
+before choosing a message from `get_latest_email`.
 
 MCP `wait_for_email` returns a single `email` summary and accepts no `count`.
 REST `/api/v1/emails/wait` is a separate API: it accepts `count` and returns an
 `emails` array. Agent tool calls must use the MCP shape above.
 
+## Optional actions over authenticated HTTP
+
+Choose the tools with `-mcp-extra-tools`. Use an isolated,
+single-owner HTTP instance with explicit Web credentials and browser origin
+checks. Grant only the tools needed for the test. Directory stdio keeps
+the seven read-only tools. The [Go SDK example](../../examples/testing/mcp/README.md)
+exercises both `2026-07-28` and `2025-11-25` and includes a terminal review.
+
+- For a content assertion, call `check_email` with the selected ID and an
+  `assertions` object. Require `passed: true` before proceeding.
+- If metadata alone is insufficient, pass the `generated_file_name` from
+  `list_attachments` to `get_attachment` with a small `max_bytes`. Check the
+  decoded size and SHA-256 in memory. Keep the bytes out of reports.
+- Only call `mark_email_read` when the user requests that specific change.
+  Require the selected ID and `read: true`.
+- To remove one authorized message, first call `delete_email` with just its
+  ID. Require `dry_run: true`, `can_delete: true` and `deleted: false`. Show
+  that ID to the user. On cancellation stop without sending a second call.
+  After explicit confirmation, submit the same ID with `dry_run: false`.
+  Check `deleted: true` and verify the result independently. A relay may
+  have reserved the source after preview. Stop on error and check its state
+  before retrying.
+
+The client collects confirmation. The server can act on any permitted call
+with an explicit boolean `false`. A preview grants no reservation. Remove
+the extra tools and restart to revoke them. This cannot restore deleted
+messages. Keep run-wide cleanup in the outer test harness.
+
 ## Guardrails
 
 - MCP is disabled by default.
-- Tools are closed-world, read-only, idempotent, and non-destructive.
+- The seven default tools are closed-world, read-only, idempotent and
+  non-destructive. The optional write tools share the instance's Web credentials.
 - `wait_for_email` is event-driven, limited to 120 seconds, four concurrent
   calls per legacy or stdio session, and 64 per process. Modern HTTP requests
   have independent quota scopes; cursor waits also use the mailbox wait quota.

@@ -68,7 +68,8 @@ type relayJob = Job
 func (store *relayJobStore) protectSourceDeletion(ids []string, deleteSource func() error) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	store.pruneLocked(store.now().UTC())
+	// A caller may only be previewing deletion. Completed jobs are skipped
+	// below, so leave expiry and its disk writes to normal job maintenance.
 	targets := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		targets[id] = struct{}{}

@@ -1,5 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const readmeLocales = require('../docs/readme-locales');
 
 test.beforeAll(async ({ request, baseURL }) => {
     // A retried worker shares the server, so replace the previous fixture.
@@ -275,3 +278,38 @@ test('relay receipt detail and successful refresh preserve the sandboxed preview
     await expect(preview.locator('body')).toHaveAttribute('data-receipt-identity', 'original-document');
     expect(await preview.locator('body').evaluate(() => window.scrollY)).toBe(scrollBefore);
 });
+
+for (const readme of readmeLocales.keys()) {
+    test(`${readme} first message appears in the API and inbox`, async ({ page, request, baseURL }) => {
+        const markdown = readFileSync(resolve(__dirname, '../..', readme), 'utf8');
+        // Treat Markdown as data. Never run a shell snippet from the checkout.
+        const example = markdown.replace(/\r\n/g, '\n').match(/<<'MAIL'\n([\s\S]+?\n)MAIL$/m);
+        expect(example, 'Expected the SMTP example with a MAIL here-document').toBeTruthy();
+        const message = example[1];
+        const body = message.split('\n\n').slice(1).join('\n\n').trim();
+        expect(body).not.toBe('');
+        expect(message).toContain('Subject: Hello OwlMail\n');
+
+        const api = new URL('api/v1/emails', baseURL);
+        expect((await request.get(new URL('readyz', baseURL).href)).ok()).toBe(true);
+        execFileSync('curl', [
+            '-q', '--silent', '--show-error', '--noproxy', '*', '--crlf', '--max-time', '10',
+            '--url', 'smtp://127.0.0.1:21025', '--mail-from', 'sender@example.test',
+            '--mail-rcpt', 'developer@example.test', '--upload-file', '-',
+        ], { input: message, timeout: 15000 });
+
+        const listing = await request.get(api.href);
+        expect(listing.ok()).toBe(true);
+        const matches = (await listing.json()).emails.filter(item => item.subject === 'Hello OwlMail');
+        expect(matches).toHaveLength(1);
+        try {
+            expect(matches[0].to.map(address => address.Address)).toEqual(['developer@example.test']);
+            expect(matches[0].text.trim()).toBe(body);
+            await page.goto('./');
+            await page.locator('.email-item').filter({ hasText: 'Hello OwlMail' }).click();
+            await expect(page.locator('.email-detail-text')).toHaveText(body);
+        } finally {
+            expect((await request.delete(`${api.href}/${matches[0].id}`)).ok()).toBe(true);
+        }
+    });
+}

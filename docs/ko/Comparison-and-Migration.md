@@ -1,40 +1,42 @@
 # OwlMail × MailDev × MailCatcher × Mailpit: 기능, API 및 마이그레이션 가이드
 
-Current stable release: 0.15.6. The source-reviewed comparison baseline below remains 0.10.0; its commit references are unchanged.
+[English](../en/Comparison-and-Migration.md) · [简体中文](../zh-CN/Comparison-and-Migration.md)
 
-> **소스 코드 수준의 심층 비교 + 사용자 및 개발자를 위한 마이그레이션 가이드**
+병렬 테스트에서는 OwlMail의 수신 커서와 `X-OwlMail-Run-ID`로 실행별 메일을 기다리고,
+내용을 검증한 뒤 해당 실행의 메일만 삭제할 수 있습니다. 링크 검사는 URL에 접속하지 않고 호스트 이름을 대조합니다.
+MailDev는 Node.js에 직접 내장할 수 있습니다. MailCatcher는 `catchmail`을, Mailpit은 POP3와 태그를 지원합니다.
 
-> ⚠️ **번역 진행 중**
-> 
-> 이 번역은 진행 중입니다. 현재는 [영어 버전](../en/Comparison-and-Migration.md) 또는 다른 사용 가능한 버전을 참조하세요:
-> - [English](../en/Comparison-and-Migration.md)
-> - [简体中文](../zh-CN/Comparison-and-Migration.md)
-> 
-> **기여를 환영합니다**: 이 번역에 기여하고 싶으시다면 [기여 가이드](../../.github/CONTRIBUTING.md)를 참조하세요.
+**검토한 소스와 검토 날짜** · [버전 목록](../comparison-baselines.json)
 
----
+- [OwlMail 0.15.6](https://github.com/soulteary/owlmail/tree/2701dd8c19bf2771d33e14cdb8fc15f62b465beb) · 2026-12-26
+- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-26
+- [MailCatcher main 0.11.0](https://github.com/sj26/mailcatcher/tree/43e488e2a5692532c131a87d5bd16a973ee8db56) · 2026-09-03
+- [Mailpit v1.31.1 + 3](https://github.com/axllent/mailpit/tree/0bbbb233db56b185035ec3d1730228506dbb8f04) · 2026-09-12
 
-## 📋 실행 요약
+12월에는 [OwlMail](https://github.com/soulteary/owlmail/releases/tag/v0.15.6)과 [MailDev](https://github.com/maildev/maildev/releases/tag/maildev%403.0.1) 릴리스만 다시 검토했습니다.
+MailDev에서 수신 TLS 인증서와 개인 키 환경 변수를 처리하는 수정 [1be8e7f](https://github.com/maildev/maildev/commit/1be8e7f7c5c49c6324e3505aeedf66636a7aa500)은 릴리스 이후에 반영됐습니다.
 
-OwlMail, MailDev, MailCatcher 및 Mailpit은 기본 개발 워크플로를 공유하지만 **프로토콜이 동일하지
-않으며 검증 없이 교체할 수 없습니다**. API 접두사, 응답 형식, 읽음 상태 및
-실시간 프로토콜이 다릅니다. 현재 범위는
-[API 참조](../en/API-Reference.md)를 확인하세요.
+두 프로젝트 모두 Streamable HTTP와 stdio로 MCP를 지원합니다.
+OwlMail은 `wait_for_email`을 포함한 읽기 전용 도구 7개를 제공하며 `multiuser` 모드로 시작할 수 없습니다.
+MailDev의 도구 5개에는 메일 삭제와 첨부 파일 다운로드가 포함됩니다.
 
-OwlMail 0.10.0은 기본적으로 비활성화된 읽기 전용 MCP 인터페이스를 Streamable HTTP와 stdio로 제공합니다. MailDev 3의 MCP 범위는 더 넓고 MailCatcher와 Mailpit에는 내장 MCP가 없습니다. Mailpit용 호환 facade도 없습니다. 기본적으로 비활성화된 `-maildev-rest-compat` 옵션은 현재 MailDev REST 경로를
-`/api` 아래에 제공합니다. Socket.IO 호환성은 제공하지 않습니다.
+`-maildev-rest-compat`를 켜면 소스상으로 HTTP 메서드와 경로 조합 16개가 대응합니다.
+[두 서비스의 실행 결과](../../tests/compat/maildev/README.md)는 6개가 같았고 10개가 달랐습니다. `/api/email/:id`는 읽음으로 표시하고
+`/api/v1/emails/:id`는 기존 상태를 유지합니다. Socket.IO 클라이언트는 표준 WebSocket으로 전환해야 합니다.
+MailDev는 파일 순서대로, OwlMail은 `deny` 다음 `allow` 순서로 규칙을 적용합니다.
+전달을 켜기 전에 수신자를 확인하세요. Mailpit 호환 API는 제공하지 않습니다.
 
-> **참고**: 번역이 완료되면 전체 내용을 사용할 수 있습니다. 그동안 전체 세부사항은 영어 버전을 참조하세요.
+## MailDev에서 이전할 때 확인할 사항
 
----
+[설정 참조](Configuration-Reference.md)에 있는 `MAILDEV_*` 별칭은 대응하는 `OWLMAIL_*` 환경 변수보다 우선합니다. 기존 환경 변수를 확인하고 [호환 기능을 켠 테스트 인스턴스](../../README.ko.md#maildev-또는-mailcatcher에서-이전하기)에서 두 API의 목록을 비교하세요.
 
-## 기여 방법
+```bash
+curl --fail --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/email/summary
+curl --fail --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/v1/emails/preview
+```
 
-이 문서의 번역을 돕고 싶으시다면:
+- **목록**　호환 API의 `items`가 기본 API에서는 `previews`입니다. 테스트에서 개수와 순서는 일치했지만 빈 표시 이름과 타임스탬프의 소수 부분을 처리하는 방식이 달랐습니다.
+- **첨부 파일**　이름이 같은 파일은 서버에서 생성한 파일 이름으로 구분합니다. HTML 이미지가 문서에 직접 포함되는지, 첨부 파일 경로를 참조하는지도 확인하세요.
+- **전달**　응답이 늦어 호환 API가 HTTP 500을 반환한 후에도 전달 작업이 성공할 수 있습니다. 재시도하기 전에 작업 결과를 확인하세요. 기본 API는 작업을 접수하면 HTTP 202를 반환합니다.
 
-1. 저장소 포크
-2. 번역용 브랜치 생성
-3. [Comparison-and-Migration.md](../en/Comparison-and-Migration.md)의 내용 번역
-4. Pull Request 제출
-
-자세한 내용은 [기여 가이드](../../.github/CONTRIBUTING.md)를 참조하세요.
+[전체 경로 대응표(영어)](../en/Comparison-and-Migration.md#maildev-migration) · [비교 테스트 기록](../../tests/compat/maildev/expected.json)

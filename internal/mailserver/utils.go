@@ -146,6 +146,9 @@ func transformAttachment(attachment *Attachment) *Attachment {
 	return attachment
 }
 
+// ValidEmailID reports whether an API argument names one exact mailbox ID.
+func ValidEmailID(id string) bool { return validateEmailID(id) == nil }
+
 // validateEmailID validates and sanitizes an email ID to prevent path traversal attacks
 // It ensures the ID doesn't contain path traversal characters and is not empty
 // Supports both random string IDs (8 chars) and UUIDs (36 chars with hyphens)

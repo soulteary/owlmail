@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-26",
+  "decision": "keep_public_gate_closed",
+  "default_mode": "standalone",
+  "pending": [
+    "T02",
+    "T16",
+    "T17"
+  ],
+  "scope": "Local review snapshots only. No public commit, registry digest or production approval.",
+  "build": {
+    "go": "1.27.5",
+    "arch": "arm64",
+    "cgo": false,
+    "application_test_tags": [],
+    "initial_images": "Complete repository Dockerfile.",
+    "updated_images": "Cached normal Go build, unchanged Dockerfile runtime stage and license bundle for identical dependencies.",
+    "pair_diff": [
+      "internal/config/mode.go"
+    ],
+    "updated_files": [
+      "web/app.js",
+      "tests/web/app.test.js"
+    ]
+  },
+  "initial": {
+    "base": "e0e64f9248b73895e259f1071c60ef87045ebf49",
+    "date": "2026-12-26T11:49:51Z",
+    "gated": {
+      "tree": "5d8c56af9459f2c3b87d9ef8c8e6be3208ce3e1d",
+      "commit": "928a7c89b72cdb98887478ed1d3c926b8dbe5033",
+      "linux_arm64_sha256": "eaa752db42afec902cc0a6c519bb4f8955e827fa22412ca8458c4140f8cfe706",
+      "linux_arm64_image": {
+        "id": "sha256:79aa06ce60054a44dc9a38f7d25306b1fda80a5441088a91fbfc9a7189a94593",
+        "binary_sha256": "6c9dc647eb06009f548e121a1df2c16bbcf4cf9c071da2aa9dc7479d9c319e00"
+      },
+      "darwin_arm64_sha256": "a38be7686781dac91da62a24fdae3a30a7b2872fdbeac05d09b8456a01d17db3"
+    },
+    "candidate": {
+      "tree": "8058dff8069d293ae0d0eee832c7dab2e337fbce",
+      "commit": "ece5386144219ec830010556bd7d6689ba22c3bb",
+      "linux_arm64_sha256": "33efe3ceea5d79a5a8998b4048338522949ff9f66aa4ea8796561982adf5bf20",
+      "linux_arm64_image": {
+        "id": "sha256:1181461b699ae80326a0a79c12bfda199b2dea6a0e6e5bfc98b9228985c22622",
+        "binary_sha256": "3d787bfd1c9f8c673adebf9a3eb3ee66403c2e33a860e43ef46514be73108323"
+      },
+      "darwin_arm64_sha256": "b86942a24ab3c1b673b274e7ec9b7cd6cf132b68e75512f77c78cc9ab589e310"
+    },
+    "web_app_sha256": "a355f5fbe93ad8a0284c24c8a669ef6956d5de4f96b4f85ea112de056dbf7e14"
+  },
+  "updated": {
+    "base": "e0e64f9248b73895e259f1071c60ef87045ebf49",
+    "date": "2026-12-26T12:14:58Z",
+    "gated": {
+      "tree": "5ca14e7d3468fc6560f404dd7cf6cbb016a74e60",
+      "commit": "33c74a5ed6c16d6259ad7a669e02ea6f3063329e",
+      "linux_arm64_sha256": "002a0db841bcbbc14f742b4c7a25468ca17a07bbd0e01f573fffbe3174459e2f",
+      "linux_arm64_image": {
+        "id": "sha256:88672c6a273c96e8c78b9f8c4617596e20450dfa525d457b96224d422e501cec",
+        "binary_sha256": "002a0db841bcbbc14f742b4c7a25468ca17a07bbd0e01f573fffbe3174459e2f"
+      },
+      "darwin_arm64_sha256": "df658c32cd1632b96ba3b4272f75e88c4e71dab95b51bdb297c8e565ecb1cebf"
+    },
+    "candidate": {
+      "tree": "f54899b71885709bbf33908ae0a62747410d3d2d",
+      "commit": "f56d500dda54ff2c0dbd9010dc37cebe90d44d0f",
+      "linux_arm64_sha256": "f08a0ab5857a447ca80b13ad6f88529acf4fc3156d4ebf0a70a58f76b3d79485",
+      "linux_arm64_image": {
+        "id": "sha256:55a4a7236ccee83ea8c4bd46cabb0b56db17b150416fb2fbf4c888c631fdac82",
+        "binary_sha256": "f08a0ab5857a447ca80b13ad6f88529acf4fc3156d4ebf0a70a58f76b3d79485"
+      },
+      "darwin_arm64_sha256": "22a9de9f7a41a750c62366f6884b404dbd4987ead637ff22d626ffbde4bf840b"
+    },
+    "web_app_sha256": "15c84191ac3d3eecf9e9ac004fbf0032edc01ba5d8d317e7a7df45edf66ee037"
+  },
+  "checks": {
+    "startup": {
+      "invalid_configurations": 24,
+      "supported_paths": 26,
+      "operations": 28,
+      "disabled_operations": 11
+    },
+    "storage": [
+      "Darwin APFS",
+      "Linux named volume"
+    ],
+    "browser": {
+      "initial_visible_after_interruption": [
+        "foreground_settings",
+        "automatic_mailbox",
+        "manual_mailbox"
+      ],
+      "updated_interruption_cases": 5,
+      "sample_after_failure_ms": 1500,
+      "hold_foreground_check_ms": 400,
+      "browser": "Chrome 159.0.8154.113",
+      "playwright": "1.65.1",
+      "identity": "synthetic proxy headers, loopback only",
+      "background_seconds": 17,
+      "background_heartbeats": 18,
+      "background_mailbox_reads": 0,
+      "foreground_resume_ms": 602,
+      "observed_preview_ms": 15724,
+      "observed_retry_ms": 30207,
+      "stale_view_on_updated_build": 0,
+      "standalone_cases_per_binary": 7
+    },
+    "upstream": {
+      "initial": [
+        "U2",
+        "U1"
+      ],
+      "policies": [
+        "explicit-history",
+        "verified-email"
+      ],
+      "events_per_run": 12,
+      "notifications_per_run": 16,
+      "initial_seconds": {
+        "U2": 374,
+        "U1": 126
+      },
+      "identity": "Stargate, Warden and Herald with synthetic users and a shared test mailbox",
+      "notifications": "Phorge SQL workers and unchanged Gorge",
+      "attachments_per_run": 16,
+      "updated": [
+        "U2",
+        "U1"
+      ],
+      "updated_seconds": {
+        "U2": 574.7,
+        "U1": 902.9
+      }
+    },
+    "cli_scope": "24 startup refusals, contract, per-inbox and global message and byte quotas, pending expiry, deferred merge, restart, complete offline backup, restore into fresh paths, missing authority refusal.",
+    "maildev": {
+      "version": "3.0.1",
+      "matches": 6,
+      "known_differences": 12,
+      "unexpected_differences": 0
+    },
+    "regression": {
+      "go_race_packages": 26,
+      "go_vet": "passed",
+      "golangci_lint": "2.15.0, zero issues",
+      "bun_web_and_docs": 249,
+      "offline_runner_tests": 9,
+      "integration_examples": 6,
+      "mcp_examples": [
+        "TestReadOnlyAgent",
+        "TestControlledAgent"
+      ]
+    },
+    "container_regression": {
+      "named_volume": {
+        "status": "passed",
+        "runtime": "docker",
+        "fixture_check": true
+      },
+      "tls": {
+        "status": "passed",
+        "runtime": "podman",
+        "fixture_check": true
+      },
+      "metadata": {
+        "status": "passed",
+        "runtime": "podman",
+        "fixture_check": true
+      },
+      "default_acl": {
+        "status": "passed",
+        "runtime": "podman",
+        "fixture_check": true
+      }
+    }
+  },
+  "limits": [
+    "No production identity continuity or address recycling verification",
+    "No production queue schedule or live delivery reconciliation",
+    "No production storage drill, new registry publication or release approval"
+  ]
+}

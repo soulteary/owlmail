@@ -2,6 +2,8 @@
 
 本目录提供部署布局，**目前生产 CLI 保留多人发布门禁，不能据此启动正式多人服务**。Compose 中不提供环境变量、build arg 或特殊入口来绕过门禁。Stargate [PR #229](https://github.com/soulteary/stargate/pull/229) 已实现与具体身份和邮箱绑定的验证声明，但真实部署仍未通过 T02/T16 验收；旧版本不会自动获得该能力，不能将 `X-Auth-Email` 无条件当作验证证明。
 
+使用 [U0 双用户联调环境](u0/README.zh-CN.md) 可以独立验证 A/B 登录、分离两条邮件路径并生成私有配置。本文的 Compose 仍只展示 OwlMail 本身。
+
 ## 布局
 
 - [Compose](compose.yaml) 使用本地源码构建开发镜像，默认只在宿主 loopback 发布端口。

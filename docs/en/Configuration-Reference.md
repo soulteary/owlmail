@@ -2,7 +2,7 @@
 
 [English](./Configuration-Reference.md) · [简体中文](../zh-CN/Configuration-Reference.md)
 
-This reference lists OwlMail **0.15.3** flags, environment aliases, and built-in defaults, including `-disable-web` SMTP-only mode. See the
+This reference covers OwlMail **0.16.0**. See the
 [README quick start](../../README.md#quick-start-receive-your-first-email) to install that release.
 
 ## Configuration precedence
@@ -12,28 +12,45 @@ environment variables, then the flat YAML/JSON file and built-in defaults.
 Keys in a config file use flag names without the leading `-`. See
 [operations](./Operations.md) for examples and startup behavior.
 
+## Multiuser settings are reserved
+
+The normal executable defaults to `standalone` and refuses `-mode multiuser`
+even when all fields pass the offline configuration checks. A successful
+`doctor` result cannot open the gate. The experimental fields below describe
+an [isolated candidate](Multiuser-Candidate.md). A candidate needs a trusted
+proxy, stable namespace, explicit claim policy, system SMTP account file,
+allowed domains, TLS with AUTH protected, and separate absolute paths for mail
+and its control database. MCP, REST compatibility, S3, Relay and webhooks
+remain unavailable in that mode.
+
+The `-multiuser-*` and `-pending-*` limits apply only to the candidate.
+They must be positive and do not change standalone retention. The
+`verified-email` policy can merge pending mail for a verified address.
+With `explicit-history`, prior mail stays separate when new mail starts
+flowing to its owner.
+
 ## Flags and environment variables
 
 | Argument | Environment Variable | Default | Description |
 |----------|---------------------|---------|-------------|
-| `-multiuser-max-pending` | `OWLMAIL_MULTIUSER_MAX_PENDING` | 1000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-rcpt-per-minute` | `OWLMAIL_MULTIUSER_RCPT_PER_MINUTE` | 60 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-auth-per-minute` | `OWLMAIL_MULTIUSER_AUTH_PER_MINUTE` | 120 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-messages` | `OWLMAIL_MULTIUSER_MAX_MESSAGES` | 10000 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-multiuser-max-disk-mb` | `OWLMAIL_MULTIUSER_MAX_DISK_MB` | 1024 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-retention-days` | `OWLMAIL_PENDING_RETENTION_DAYS` | 7 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-empty-retention-hours` | `OWLMAIL_PENDING_EMPTY_RETENTION_HOURS` | 24 | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-pending-cleanup-interval` | `OWLMAIL_PENDING_CLEANUP_INTERVAL` | 1h | Experimental multiuser quota or retention policy; standalone behavior is unchanged |
-| `-mode` | `OWLMAIL_MODE` | standalone | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-namespace` | `OWLMAIL_IDENTITY_NAMESPACE` | main | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-trusted-proxies` | `OWLMAIL_IDENTITY_TRUSTED_PROXIES` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-subject-header` | `OWLMAIL_IDENTITY_SUBJECT_HEADER` | X-Auth-User | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-email-header` | `OWLMAIL_IDENTITY_EMAIL_HEADER` | X-Auth-Email | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-identity-verified-header` | `OWLMAIL_IDENTITY_VERIFIED_HEADER` | X-Auth-Email-Verified | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-claim-policy` | `OWLMAIL_CLAIM_POLICY` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-control-database` | `OWLMAIL_CONTROL_DATABASE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-system-smtp-accounts-file` | `OWLMAIL_SYSTEM_SMTP_ACCOUNTS_FILE` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
-| `-recipient-allowed-domains` | `OWLMAIL_RECIPIENT_ALLOWED_DOMAINS` | - | Experimental multiuser foundation; runtime remains disabled until isolation and recovery are complete |
+| `-multiuser-max-pending` | `OWLMAIL_MULTIUSER_MAX_PENDING` | 1000 | Instance limit on pending mailboxes with an active pending route |
+| `-multiuser-rcpt-per-minute` | `OWLMAIL_MULTIUSER_RCPT_PER_MINUTE` | 60 | RCPT attempts per minute per authenticated system account, including repeats |
+| `-multiuser-auth-per-minute` | `OWLMAIL_MULTIUSER_AUTH_PER_MINUTE` | 120 | SMTP AUTH attempts per minute across the instance |
+| `-multiuser-max-messages` | `OWLMAIL_MULTIUSER_MAX_MESSAGES` | 10000 | Maximum committed messages per mailbox |
+| `-multiuser-max-disk-mb` | `OWLMAIL_MULTIUSER_MAX_DISK_MB` | 1024 | Per-mailbox limit in MiB for EML, ownership metadata and decoded attachments |
+| `-pending-retention-days` | `OWLMAIL_PENDING_RETENTION_DAYS` | 7 | Days to retain pending mail, measured from server receipt |
+| `-pending-empty-retention-hours` | `OWLMAIL_PENDING_EMPTY_RETENTION_HOURS` | 24 | Hours to retain empty pending mailboxes before retirement |
+| `-pending-cleanup-interval` | `OWLMAIL_PENDING_CLEANUP_INTERVAL` | 1h | Interval between cleanup rounds for pending mailboxes |
+| `-mode` | `OWLMAIL_MODE` | standalone | Service mode. Normal binaries accept `standalone` and reject `multiuser` at startup |
+| `-identity-namespace` | `OWLMAIL_IDENTITY_NAMESPACE` | main | Stable namespace paired with the upstream subject to identify an owner |
+| `-identity-trusted-proxies` | `OWLMAIL_IDENTITY_TRUSTED_PROXIES` | - | Comma-separated CIDR prefixes for trusted proxy peers |
+| `-identity-subject-header` | `OWLMAIL_IDENTITY_SUBJECT_HEADER` | X-Auth-User | Proxy header carrying the stable upstream subject identifier |
+| `-identity-email-header` | `OWLMAIL_IDENTITY_EMAIL_HEADER` | X-Auth-Email | Proxy header carrying the email address eligible for binding |
+| `-identity-verified-header` | `OWLMAIL_IDENTITY_VERIFIED_HEADER` | X-Auth-Email-Verified | Proxy header confirming ownership of the supplied address with `true` |
+| `-claim-policy` | `OWLMAIL_CLAIM_POLICY` | - | History policy for a verified address. Choose `verified-email` or `explicit-history` explicitly |
+| `-control-database` | `OWLMAIL_CONTROL_DATABASE` | - | Absolute path to the SQLite control database outside the mail directory |
+| `-system-smtp-accounts-file` | `OWLMAIL_SYSTEM_SMTP_ACCOUNTS_FILE` | - | YAML file defining SMTP system accounts, password hashes and domain permissions |
+| `-recipient-allowed-domains` | `OWLMAIL_RECIPIENT_ALLOWED_DOMAINS` | - | Comma-separated recipient domains that system accounts may be allowed to use |
 | `-config` | `OWLMAIL_CONFIG_FILE` | - | Flat YAML or JSON file whose keys use CLI option names |
 | `-listen-info-file` | `OWLMAIL_LISTEN_INFO_FILE` | - | Atomically publish actual listener addresses as private JSON; unique path per instance |
 | `-smtp` | `MAILDEV_SMTP_PORT` / `OWLMAIL_SMTP_PORT` | 1025 | SMTP port; accepts `0` for an OS-selected port |
@@ -52,14 +69,15 @@ Keys in a config file use flag names without the leading `-`. See
 | `-maildev-rest-compat` | `OWLMAIL_MAILDEV_REST_COMPAT` | false | Enable the opt-in MailDev `/api` REST facade; Socket.IO remains unsupported |
 | `-mailcatcher-rest-compat` | `OWLMAIL_MAILCATCHER_REST_COMPAT` | false | Enable the opt-in MailCatcher `/messages` REST facade |
 | `-metrics-enabled` | `OWLMAIL_METRICS_ENABLED` | false | Expose Prometheus metrics at the base-path-aware `/metrics` endpoint; protected by Web Basic Auth when configured |
-| `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | Enable the read-only MCP Streamable HTTP endpoint at `/mcp` |
+| `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | Enable MCP Streamable HTTP at `/mcp`. Read-only by default. |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Optional in 0.16.0. Select tools independently on authenticated standalone HTTP. Read-only tools are `get_attachment` and `check_email`. Writes require `mark_email_read` or `delete_email`. Separate names with commas. See [MCP](./MCP-Reference.md#optional-http-tools). |
 | `-mcp-session-timeout` | `OWLMAIL_MCP_SESSION_TIMEOUT` | 30m | Close idle legacy MCP sessions and cap waits |
 | `-mcp-shutdown-timeout` | `OWLMAIL_MCP_SHUTDOWN_TIMEOUT` | 5s | Deadline for closing MCP work during shutdown |
 | `-mcp-allowed-origins` | `OWLMAIL_MCP_ALLOWED_ORIGINS` | - | Extra browser origins accepted on `/mcp`, in addition to OwlMail's own; `*` disables origin validation |
 | `-mail-directory` | `MAILDEV_MAIL_DIRECTORY` / `OWLMAIL_MAIL_DIR` | - | Mail storage directory |
-| `-mail-retention-days` | `OWLMAIL_MAIL_RETENTION_DAYS` | 0 | Mail retention days; `0` is unlimited Multiuser rejects nonzero values; use pending-retention-days. |
-| `-mail-max-messages` | `OWLMAIL_MAIL_MAX_MESSAGES` | 0 | Maximum stored messages; `0` is unlimited Multiuser: hard admission only; 0 selects 100000 messages, without personal eviction. |
-| `-mail-max-disk-mb` | `OWLMAIL_MAIL_MAX_DISK_MB` | 0 | Maximum mailbox MiB; `0` is unlimited Multiuser: hard admission only; 0 selects 10240 MiB, without personal eviction. |
+| `-mail-retention-days` | `OWLMAIL_MAIL_RETENTION_DAYS` | 0 | Standalone retention in days, unlimited at `0`. The multiuser candidate requires `0` and uses `-pending-retention-days` for pending mail. |
+| `-mail-max-messages` | `OWLMAIL_MAIL_MAX_MESSAGES` | 0 | Message count limit. At `0` standalone is unlimited. The multiuser candidate defaults to 100000 across all mailboxes and rejects excess deliveries without evicting mail. |
+| `-mail-max-disk-mb` | `OWLMAIL_MAIL_MAX_DISK_MB` | 0 | Local storage limit in MiB. At `0` standalone is unlimited. The multiuser candidate defaults to 10240 MiB across all mailboxes and rejects excess deliveries without evicting mail. |
 | `-mail-cleanup-interval` | `OWLMAIL_MAIL_CLEANUP_INTERVAL` | 1h | Background cleanup interval |
 | `-mail-index-path` | `OWLMAIL_MAIL_INDEX_PATH` | - | Optional path for a rebuildable SQLite mailbox query index; EML files remain authoritative |
 | `-s3-enabled` | `OWLMAIL_S3_ENABLED` | false | Store decoded attachments in S3-compatible object storage |

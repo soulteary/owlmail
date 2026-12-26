@@ -24,6 +24,7 @@ langue dans des répertoires distincts.
   [agents IA](../en/AI-Agent-Testing.md), [MCP](../en/MCP-Reference.md),
   [recettes](../en/Testing-Recipes.md), [architecture](../en/Architecture.md) et
   [modèle de sécurité](../en/Security-Model.md).
+- **[Référence de configuration](Configuration-Reference.md)** · **[Exemples de déploiement](Operations.md)**
 - **[Exemples JavaScript, Go, Python et Compose exécutables](../../examples/testing/README.md)**
 - **[Référence API](../en/API-Reference.md)** (English, [中文](../zh-CN/API-Reference.md))
   - Routes, authentification, formats de réponse, événements WebSocket et
@@ -40,7 +41,7 @@ langue dans des répertoires distincts.
 
 ### Versions
 
-- **[Notes de version 0.15.6](../en/Release-0.15.6.md) · [0.15.5 release notes](../en/Release-0.15.5.md)** (English, [中文](../zh-CN/Release-0.15.6.md))
+- **[Notes de version 0.16.0](../en/Release-0.16.0.md) · [Version précédente 0.15.6](../en/Release-0.15.6.md)** (English, [中文](../zh-CN/Release-0.16.0.md))
 - **[Notes de version 0.9.0](../en/Release-0.9.0.md)** (English, [中文](../zh-CN/Release-0.9.0.md))
 - **[Processus de publication](../en/Releasing.md)** (English, [中文](../zh-CN/Releasing.md))
 
@@ -64,7 +65,3 @@ jour [l'index principal](../README.md). Consultez le
 [guide de contribution](../../.github/CONTRIBUTING.fr.md).
 
 Pour plus d'informations, consultez le [README principal](../../README.fr.md).
-
-Previous release: [OwlMail 0.14.0](../en/Release-0.14.0.md).
-
-Previous release: [0.15.0](../en/Release-0.15.0.md).

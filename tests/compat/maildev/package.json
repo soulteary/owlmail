@@ -1,0 +1,7 @@
+{
+  "name": "owlmail-maildev-compat",
+  "private": true,
+  "dependencies": {
+    "maildev": "3.0.1"
+  }
+}

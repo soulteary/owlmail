@@ -4,28 +4,73 @@
 关闭行为和常见故障。协议细节见 [API 参考](./API-Reference.md)与
 [Webhook 消息转发](./Webhook-Forwarding.md)。
 
-本文描述 OwlMail **0.15.6**，部署示例固定使用该发布版。`doctor`、`healthcheck`、SMTP-only、cursor/test-run 和扩展 readiness 均已包含。旧版升级信息见
-[0.15.6 发布说明](./Release-0.15.6.md)。
+本文描述 OwlMail **0.16.0**，部署示例固定使用该发布版。`doctor`、`healthcheck`、SMTP-only、cursor/test-run 和扩展 readiness 均已包含。旧版升级信息见
+[0.16.0 发布说明](./Release-0.16.0.md)。
+
+## 个人邮箱与回滚
+
+[本轮候选评审](Multiuser-Candidate.md)保留多人启动门禁。实验数据和单机邮箱分开存放。
+如遇归属、投递或恢复不一致，立即关闭访问和投递入口，保留当前数据并核对备份后的新增邮件。
+按[停机恢复手册](Multiuser-Recovery.md)在新位置复核。不得让单机程序接管多人目录。
 
 ## 分层配置文件
 
-使用 `-config PATH` 或 `OWLMAIL_CONFIG_FILE` 加载扁平的 YAML 或 JSON 对象。
-键名使用不带开头短横线的 CLI 参数名：
+用 `-config PATH` 或 `OWLMAIL_CONFIG_FILE` 加载扁平的 YAML 或 JSON 对象。
+键名使用去掉开头短横线的[参数名](./Configuration-Reference.md)。
+在新测试目录中将以下配置保存为 `owlmail.yaml`。示例在启动时和运行期间清理超过七天的邮件，
+请使用新邮箱。此配置允许最多八个并发 SMTP DATA 事务，并以 JSON 格式输出日志。
 
 ```yaml
 smtp: 1025
 web: 1080
-web-ip: 127.0.0.1
-mail-directory: ./data/mail
-metrics-enabled: true
-log-level: normal
+mail-directory: ./mail
+mail-retention-days: 7
+smtp-max-concurrency: 8
+log-format: json
 ```
+
+如需 JSON，可把等价配置保存为 `owlmail.json`，并替换下方命令中的配置文件名。
+
+```json
+{
+  "smtp": 1025,
+  "web": 1080,
+  "mail-directory": "./mail",
+  "mail-retention-days": 7,
+  "smtp-max-concurrency": 8,
+  "log-format": "json"
+}
+```
+
+准备好[本机二进制](../../README.zh-CN.md#使用二进制)，确认端口 1025 和 1080 空闲。
+先运行[离线检查](#离线诊断与-smtp-only)，通过后再启动服务。离线检查覆盖配置和本地恢复记录，
+不检测运行中的监听器或外部服务的连通性。
+
+```bash
+./owlmail doctor -config ./owlmail.yaml
+./owlmail -config ./owlmail.yaml
+```
+
+在另一个终端里使用相同的工作目录、配置和环境变量。先检查服务存活状态，
+再检查就绪状态，后者还会读取已缓存的依赖检查结果。
+
+```bash
+./owlmail healthcheck -config ./owlmail.yaml
+./owlmail healthcheck --ready -config ./owlmail.yaml
+```
+
+如需本机指标，可在 YAML 中增加 `metrics-enabled: true` 和 `web-ip: 127.0.0.1`。
+使用 `log-level: normal` 设置常规日志级别。
 
 优先级依次为 CLI 参数、MailDev 兼容环境变量、`OWLMAIL_*` 环境变量、配置文件、
 内置默认值。未知、重复、嵌套、null、超大或类型错误的文件值会使启动失败。文件上限
 为 1 MiB。包含密码或对象存储凭据的配置文件不应提交到源码仓库，并应限制文件权限。
 
 ## 邮箱保留策略与状态
+
+一个邮件目录只允许一个进程写入。原始 EML、元数据和投递记录应一起保存。
+`-mail-index-path` 可指定 SQLite 查询索引路径，该索引可以从存量邮件重建。
+S3 只保存解码附件。详见[存储架构](./Architecture.md)。
 
 OwlMail 可以同时限制邮件年龄、封数和磁盘占用：
 
@@ -118,10 +163,10 @@ OwlMail 接收附件前，存储桶必须已经存在。endpoint 留空时使用
 
 `GET /healthz` 与 `GET /api/v1/health` 是进程 liveness 检查，不依赖 S3。
 因此对象存储暂时不可用时不会造成容器反复重启。启用 Web 的运行实例可通过
-`/healthz` 检查存活；0.15.6 的容器探针读取启动配置快照，SMTP-only 模式则使用
+`/healthz` 检查存活；0.16.0 的容器探针读取启动配置快照，SMTP-only 模式则使用
 其专用探测路径，不要求 HTTP 监听器。
 
-本节的 SMTP、本地存储、运行时依赖 readiness 与配置感知容器探针均适用于 **0.15.6**。原 `v0.10.1` 不包含这些后续改进。
+本节的 SMTP、本地存储、运行时依赖 readiness 与配置感知容器探针均适用于 **0.16.0**。原 `v0.10.1` 不包含这些后续改进。
 
 `GET /readyz` 与 `GET /api/v1/ready` 是 readiness 检查。本地附件存储也要求 SMTP 监听器已绑定且邮件目录的写入、同步与清理探测成功。
 本地存储在 SMTP 启动前探测，之后每 30 秒更新一次缓存；HTTP 请求只读取缓存。
@@ -147,7 +192,7 @@ S3 readiness 检查只包含组件状态、探测时间和 `pending`、`permissi
 `credentials`、`not_found`、`timeout`、`unavailable`、`unknown`、`closed` 之一；
 不会包含 SDK 原始错误、endpoint、access key、secret key 或 session token。
 
-0.15.6 的整体 readiness 还包含 `smtp`、`mail_storage`，以及启用后的 `relay`、
+0.16.0 的整体 readiness 还包含 `smtp`、`mail_storage`，以及启用后的 `relay`、
 `outgoing_transport` 和 `relay_job_storage`；任一必需组件未就绪会返回 `503`。
 这些结果不能替代发送一封测试邮件或检查下游最终投递。
 
@@ -237,6 +282,9 @@ OWLMAIL_S3_BUCKET=owlmail \
 
 ### 3. 持久化 Docker 部署
 
+每次只运行一种部署方案。以下示例使用相同的默认端口和容器名。
+如需复用命名卷，请先停止原来写入该卷的实例。
+
 ```bash
 docker volume create owlmail-data
 docker run -d \
@@ -244,10 +292,10 @@ docker run -d \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
-本文固定使用 `0.15.6` 发布镜像。`main` 随默认分支构建移动，`latest` 跟随最新稳定版本。
+本文固定使用 `0.16.0` 发布镜像。`main` 随默认分支构建移动，`latest` 跟随最新稳定版本。
 可复现部署应固定发布版本或 digest。
 
 镜像内部默认绑定 `0.0.0.0`，这正是进程能接受来自其网络命名空间之外连接的原因。
@@ -259,6 +307,41 @@ docker run -d \
 Dockerfile 使用非 root 用户，
 邮件目录为 `/app/mail`。
 
+#### 使用 Compose 持久化
+
+在新的项目目录里将以下内容保存为 `compose.yaml`。Compose 会为项目创建独立数据卷，
+不会自动导入快速开始的邮箱。
+
+```yaml
+services:
+  owlmail:
+    image: ghcr.io/soulteary/owlmail:0.16.0
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:1080:1080"
+    volumes:
+      - owlmail-data:/app/mail
+    healthcheck:
+      test: ["CMD", "/app/owlmail", "healthcheck", "--ready", "--container"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  owlmail-data:
+```
+
+运行 `docker compose up -d --wait`。探针在容器内执行。要从宿主机发信，请再检查宿主机上的映射端口，等到返回 HTTP 200。
+
+```bash
+curl --fail --silent --show-error --noproxy '*' --max-time 2 \
+  --retry 10 --retry-all-errors --retry-delay 1 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:1080/readyz
+```
+
+宿主机使用 `127.0.0.1:1025` 发信，在 `http://127.0.0.1:1080` 查看邮件。
+同一 Compose 网络中的应用使用 `owlmail:1025` 发信。用 `docker compose stop` 停止项目，
+下次用相同的 `up` 命令恢复。一次性测试可参见 [CI Compose 示例](../../examples/testing/README.zh-CN.md)。
+
 ### 4. 使用固定凭据保护 Web UI
 
 ```bash
@@ -269,7 +352,7 @@ docker run -d \
   -e OWLMAIL_WEB_USER=admin \
   -e OWLMAIL_WEB_PASSWORD='replace-with-a-secret' \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
 自动化场景应同时配置用户名和密码。只配置用户名时，每次启动会生成新密码并只在
@@ -290,13 +373,18 @@ WebSocket 的来源校验使用浏览器可见协议。应显式配置该值，�
 
 ### 5. 在 Nginx 子路径后部署 Docker
 
+以下 Compose 片段假定已有 Nginx 服务，且与 OwlMail 位于同一私有网络。
+在代理上配置 TLS 和认证，或在 TLS 代理后给 OwlMail 设置固定 Web 凭据。
+主机名和协议应与浏览器看到的地址一致，详见[来源策略](#web-ui-与-api-的浏览器来源策略)。
+代理应保留服务返回的[预览内容安全策略（CSP）](./Security-Model.md#不可信邮件内容)相关响应头。
+
 容器端口保持在内部网络，OwlMail 与代理使用相同的外部前缀，并保留 WebSocket
 升级请求头：
 
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.15.6
+    image: ghcr.io/soulteary/owlmail:0.16.0
     environment:
       OWLMAIL_BASE_PATHNAME: /owlmail
       OWLMAIL_WEB_EXTERNAL_SCHEME: https
@@ -420,7 +508,7 @@ CORS 授予更多权限。以上对路由会分发的每一种路径写法一并
 片段和凭据的绝对 `http`/`https` 来源。单独的 `*` 会关闭校验，且不能与具体来源
 同时出现。无法解析的值会让启动失败，而不是退化成开放端点。
 
-MCP 服务严格只提供七个封闭域、只读工具：
+开启 MCP 后，OwlMail 0.16.0 默认提供七个只读工具。
 
 | 工具 | 输出边界 |
 |---|---|
@@ -432,8 +520,16 @@ MCP 服务严格只提供七个封闭域、只读工具：
 | `get_latest_email` | 按邮箱时间返回最新 1 至 20 封邮件的轻量摘要 |
 | `wait_for_email` | HTTP 订阅投递事件；stdio 通过目录扫描发现新邮件。支持 cursor 重放，详见 [MCP 参考](./MCP-Reference.md) |
 
-不存在删除、标记已读、转发、中继、独立下载解码附件、修改配置或重新加载邮箱的 MCP
-工具。原始 MIME source 仍可能包含附件载荷；只读不代表不能通过 source 读取这些字节。
+**可选 HTTP 工具。** 在独立的单机 HTTP 实例上显式配置 Web 用户名和密码，保持 Web 与 MCP 的 Origin
+校验开启。通过 `-mcp-extra-tools` 只列出需要的工具。可以先启用 `get_attachment,check_email`，
+再按需授权 `mark_email_read` 或 `delete_email`。重启后核对 `tools/list`，使用临时邮件运行
+[Agent 测试](../../examples/testing/mcp/README.zh-CN.md)。移除列表并重启可恢复默认七项。目录 stdio 始终只读。
+
+客户端应展示预览，让操作者确认目标 ID。取消时应停止，不发送 `dry_run: false`。
+预览不锁定邮件。请求失败后先复查原 ID 和 Relay 任务，再决定是否重试。
+撤权无法恢复已删除邮件。存储恢复语义见 [MCP 参考](MCP-Reference.md)。
+
+默认工具 `get_email_source` 返回的原始 MIME 仍可能包含附件载荷。
 `list_emails` 与 `search_emails` 复用 `QueryEmailPreviews`；`get_email` 和
 `list_attachments` 复用邮箱的深复制 `GetEmail` 边界，不维护第二套索引，也不
 返回内部可变指针。
@@ -519,9 +615,9 @@ Web HTTPS 示例：
   -https-key ./certs/web-key.pem
 ```
 
-0.15.6 镜像的内置检查执行 `owlmail healthcheck --container`。原 `0.10.1` 镜像
+0.16.0 镜像的内置检查执行 `owlmail healthcheck --container`。原 `0.10.1` 镜像
 使用固定 HTTP 1080 `/healthz` 探针；该发布版改用 HTTPS 或其他 Web 端口时，需要
-覆盖为匹配的容器健康检查。0.15.6 作为 PID 1 运行的 OwlMail
+覆盖为匹配的容器健康检查。0.16.0 作为 PID 1 运行的 OwlMail
 在 `/tmp` 写入权限为 0600、没有凭据的启动记录，包含实际监听地址、端口、运行模式、
 邮件目录、基础路径和公开 HTTPS 证书。探针校验 PID 1 的进程启动时间并读取该记录；
 服务启动后修改或删除配置、证书文件，以及覆盖探针环境变量，都不会改变探测目标和证书信任。
@@ -546,7 +642,7 @@ docker run -d \
   -e OWLMAIL_SMTPS_PORT=2465 \
   -e OWLMAIL_TLS_CERT=/certs/smtp-cert.pem \
   -e OWLMAIL_TLS_KEY=/certs/smtp-key.pem \
-  ghcr.io/soulteary/owlmail:0.15.6
+  ghcr.io/soulteary/owlmail:0.16.0
 ```
 
 镜像以非 root 用户运行，默认的 465 属于特权端口，除非运行时授予 bind-service
@@ -617,6 +713,27 @@ SMTP TLS 只有在 `-tls-cert` 与 `-tls-key` 同时存在时才使用指定证�
 参数或 `OWLMAIL_OUTGOING_*_TIMEOUT` 环境变量配置。连接、TLS、AUTH 和信封阶段
 默认 10 秒，DATA 默认 30 秒，QUIT 默认 5 秒。调用方 context 更早到期时，以其
 为准并关闭连接。
+
+### 收件规则与任务状态
+
+先配置 `-outgoing-host`、端口与 TLS，使用独立的测试 SMTP 接收器。
+从手动转发开始，需要转发所有匹配的新邮件时才启用 `-auto-relay`。
+如需筛选原始 SMTP 信封收件人，将 JSON 数组保存为 `rules.json`，
+启动时传入 `-auto-relay-rules ./rules.json`。
+
+```json
+[{"deny":"*@example.test"},{"allow":"qa@example.test"}]
+```
+
+示例只会选中 `qa@example.test`。只要存在 `allow` 规则，未匹配的收件人就会被排除。
+无论文件中的先后顺序如何，OwlMail 先处理全部 `deny`，再处理全部 `allow`。
+匹配不区分大小写，支持单个 `*` 通配符。手动指定目标或设置 `-auto-relay-addr`
+会直接选用替代地址，需要单独确认这些目标。参见 [MailDev 规则对比](./Comparison-and-Migration.md#从-maildev-迁移)。
+
+原生 API 接受任务后返回 HTTP 202。可访问 `statusUrl` 或查询
+`GET /api/v1/relay-jobs/:jobID`。状态 `succeeded` 表示下游 SMTP 已接收，
+邮件最终是否进入收件箱仍需另行确认。使用持久邮件目录以便[恢复任务](#升级到-0160-持久-relay)。
+投递结果不确定时，重试前先核对收件记录。
 
 ## Webhook 容量档位
 
@@ -706,9 +823,9 @@ Web 专用选项；独立 readiness 必须显式指定与服务相同的绝对�
 容器探针从启动记录取得这些参数。readiness 会检查监听器、缓存的存储状态和启用的
 出站依赖；默认 liveness 只用于判断进程/监听器存活，不证明下游已经可用。
 
-## 升级到 0.15.6 持久 Relay
+## 升级到 0.16.0 持久 Relay
 
-更新程序并读取既有 Relay 数据前，请阅读 [0.15.6 升级与回退说明](Release-0.15.6.md)。先使用隔离副本并禁用真实下游地址演练，恢复可能继续待发送任务，投递仍为至少一次。回退须恢复升级前完整备份并核对下游记录，不要让两个版本共用可写状态。
+更新程序并读取既有 Relay 数据前，请阅读 [0.16.0 升级与回退说明](Release-0.16.0.md)。先使用隔离副本并禁用真实下游地址演练，恢复可能继续待发送任务，投递仍为至少一次。回退须恢复升级前完整备份并核对下游记录，不要让两个版本共用可写状态。
 
 ## 备份与升级流程
 

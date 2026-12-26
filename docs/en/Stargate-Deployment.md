@@ -4,6 +4,16 @@ This is a deployment preview. Normal OwlMail binaries still reject multiuser
 startup. Passing `doctor`, rendering Compose, or running synthetic identity tests
 does not open that gate. Standalone needs none of the services described here.
 
+## Before considering rollout
+
+The [candidate decision](Multiuser-Candidate.md) keeps public startup closed.
+In the target deployment, document who controls each verification mailbox,
+when addresses can be reused, and how the proxy strips incoming identity
+headers. Exercise the actual notification scheduler and inspect its delivery
+records after an interrupted acknowledgement. Keep login challenges independent
+of pending mail. Review a stopped restore on the intended storage before opening
+either listener to users.
+
 ## One supported integration shape
 
 Users open one inbox URL, authenticate with Stargate, and receive their own

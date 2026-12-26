@@ -233,7 +233,7 @@ func TestConcurrentSessionsUnknownIDsAndClientClose(t *testing.T) {
 	sessions := make([]*mcp.ClientSession, sessionCount)
 	var wait sync.WaitGroup
 	errorsBySession := make(chan error, sessionCount)
-	httpClient := newLegacyHTTPClient()
+	httpClient := newLegacyHTTPClient(t)
 	for index := range sessions {
 		wait.Add(1)
 		go func(index int) {
@@ -259,7 +259,7 @@ func TestConcurrentSessionsUnknownIDsAndClientClose(t *testing.T) {
 
 	request, _ := http.NewRequest(http.MethodDelete, httpServer.URL, nil)
 	request.Header.Set("Mcp-Session-Id", "unknown-session")
-	response, err := http.DefaultClient.Do(request)
+	response, err := httpClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func connectTestClient(t *testing.T, endpoint string) *mcp.ClientSession {
 	// client that starts directly with initialize.
 	client := mcp.NewClient(&mcp.Implementation{Name: "owlmail-test", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint: endpoint, HTTPClient: newLegacyHTTPClient(), DisableStandaloneSSE: true,
+		Endpoint: endpoint, HTTPClient: newLegacyHTTPClient(t), DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -438,7 +438,7 @@ func connectModernTestClient(t *testing.T, endpoint string) *mcp.ClientSession {
 	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "owlmail-modern-test", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint: endpoint, DisableStandaloneSSE: true,
+		Endpoint: endpoint, HTTPClient: newTestHTTPClient(t), DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -450,8 +450,20 @@ type legacyClientTransport struct {
 	next http.RoundTripper
 }
 
-func newLegacyHTTPClient() *http.Client {
-	return &http.Client{Transport: legacyClientTransport{next: http.DefaultTransport}}
+// Close each client's idle connections before the test server shuts down.
+// An unused connection can otherwise keep fasthttp waiting for a first request.
+func newTestHTTPClient(t *testing.T) *http.Client {
+	t.Helper()
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{Transport: transport}
+}
+
+func newLegacyHTTPClient(t *testing.T) *http.Client {
+	t.Helper()
+	client := newTestHTTPClient(t)
+	client.Transport = legacyClientTransport{next: client.Transport}
+	return client
 }
 
 func (transport legacyClientTransport) RoundTrip(request *http.Request) (*http.Response, error) {

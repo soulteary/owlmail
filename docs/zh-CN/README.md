@@ -23,11 +23,11 @@
 - **[配置参考](./Configuration-Reference.md)**
   - 完整参数、默认值、环境变量别名与优先级。
 
-- **[投递等待与测试运行（English）](../en/Delivery-Waits-and-Test-Runs.md)**
+- **[投递等待与测试运行](./Delivery-Waits-and-Test-Runs.md)**
   - 触发邮件前获取 cursor，按测试运行与收件人精确等待，并只清理该次测试的数据。
-    0.15.6 已包含这些能力。
+    0.16.0 已包含这些能力。
 - **[邮件断言与投递状态（English）](../en/Email-Verification-UI.md)**
-  - 在邮箱中验证内容、查看失败投递并手动重试。0.15.6 已包含这些能力。
+  - 在邮箱中验证内容、查看失败投递并手动重试。0.16.0 已包含这些能力。
 - **[可复现投递故障（English）](../en/Fault-Injection.md)**与
   **[离线配置和恢复诊断（English）](../en/Configuration-Doctor.md)**
   - 本地 HTTP/SMTP 故障接收器，以及只读的启动配置、持久 Relay 恢复检查。
@@ -44,7 +44,7 @@
   - **其他语言**：[English](../en/CI-Quickstart.md)
 
 - **[AI Agent 测试](./AI-Agent-Testing.md)**与 **[MCP 参考](./MCP-Reference.md)**
-  - Streamable HTTP/stdio 接入、先等待后触发的可靠流程，以及准确工具与限制。
+  - Streamable HTTP 和 stdio 接入、工具限制，以及先取游标再触发发信和等待投递的流程。
   - **其他语言**：[AI Agent Testing](../en/AI-Agent-Testing.md) | [MCP Reference](../en/MCP-Reference.md)
 
 - **[测试配方](./Testing-Recipes.md)**
@@ -54,11 +54,6 @@
 - **[架构](./Architecture.md)**与 **[安全模型](./Security-Model.md)**
   - 组件职责、数据流、单实例边界、信任模型与部署清单。
   - **其他语言**：[Architecture](../en/Architecture.md) | [Security Model](../en/Security-Model.md)
-
-- **[OwlMail 0.15.6 发布说明](./Release-0.15.6.md) · [0.15.5 发布说明](./Release-0.15.5.md)**
-  - 版本亮点、升级敏感行为、安装命令、发布文件、已知限制和详细参考链接。
-  - **其他语言**：[English](../en/Release-0.15.6.md)
-  - **上一版本**：[0.14.0](./Release-0.14.0.md)（[English](../en/Release-0.14.0.md)）
 
 - **[API 参考](./API-Reference.md)**
   - 完整路由清单、请求与响应约定、鉴权、原生 WebSocket 事件、curl 示例，以及
@@ -70,6 +65,9 @@
   - 本地与 Docker 部署、持久化、安全默认值、TLS、就绪检查、Webhook 容量、
     备份升级、关闭边界和故障定位。
   - **其他语言**：[English](../en/Operations.md)
+
+- **[Relay 规则与恢复](./Operations.md#出站-relay-tls-与阶段超时)**
+  - 选择收件人与 TLS 模式，核对任务状态，恢复投递前检查重复发送风险。参见[恢复机制（英文）](../en/Relay-Recovery.md)。
 
 - **[Sendmail 兼容 CLI](./Sendmail.md)**
   - PHP `sendmail_path`、Cron 与传统程序用法，SMTP/TLS/AUTH 配置、信封处理、
@@ -86,6 +84,17 @@
   - 基于源码核对四者的能力差异、API 不兼容项与迁移检查清单，每个项目都固定到已审查的提交。
   - **其他语言**: [English](../en/Comparison-and-Migration.md) | [Deutsch](../de/Comparison-and-Migration.md) | [Français](../fr/Comparison-and-Migration.md) | [Italiano](../it/Comparison-and-Migration.md) | [日本語](../ja/Comparison-and-Migration.md) | [한국어](../ko/Comparison-and-Migration.md)
 
+### 发布历史
+
+当前版 [0.16.0](./Release-0.16.0.md) 和上一版 [0.15.6](./Release-0.15.6.md) 的发布说明包含安装、验证、升级和回滚步骤。参见[变更记录](../../CHANGELOG.md)和[英文发布历史](../en/README.md#release-history)。
+
+| 系列 | 早期版本（从新到旧） |
+|---|---|
+| 0.15.x | [0.15.5](./Release-0.15.5.md) · [0.15.4](./Release-0.15.4.md)（发布未完成） · [0.15.3](./Release-0.15.3.md) · [0.15.2](./Release-0.15.2.md) · [0.15.1](./Release-0.15.1.md) · [0.15.0](./Release-0.15.0.md) |
+| 0.14.x – 0.12.x | [0.14.0](./Release-0.14.0.md) · [0.14.0-alpha.1](./Release-0.14.0-alpha.1.md)（预发布） · [0.13.0](./Release-0.13.0.md) · [0.12.0](./Release-0.12.0.md) |
+| 0.11.x | [0.11.4](./Release-0.11.4.md) · [0.11.3](./Release-0.11.3.md) · [0.11.2](./Release-0.11.2.md) · [0.11.1](./Release-0.11.1.md) · [0.11.0](./Release-0.11.0.md)（发布未完成） |
+| 0.10.x – 0.5.x | [0.10.1](./Release-0.10.1.md) · [0.10.0](./Release-0.10.0.md) · [0.9.0](./Release-0.9.0.md) · [0.8.0](./Release-0.8.0.md) · [0.7.0](./Release-0.7.0.md) · [0.6.0](./Release-0.6.0.md) · [0.5.0](./Release-0.5.0.md) |
+
 ### 历史内部文档
 
 - **[API 重构记录](./internal/API_Refactoring_Record.md)**
@@ -97,6 +106,17 @@
 - **[发布流程](./Releasing.md)**
   - 标签、二进制/校验和与容器验证、冒烟测试，以及发布前后检查清单。
   - **其他语言**：[English](../en/Releasing.md)
+
+## 多人模式实施资料（未发布）
+
+正常程序仅支持单机启动。以下资料用于隔离候选评审。
+
+- [候选验收、恢复与门禁决定](Multiuser-Candidate.md) · [实施进度与发布门禁](Multiuser-Progress.md)
+- [技术设计](Multiuser-Design.md) · [分阶段实施清单](Multiuser-Implementation-Plan.md)
+- [Stargate 部署预览](Stargate-Deployment.md) · [收件路由运维](Recipient-Route-Operations.md)
+- [多人配额、保留清理与离线迁移](Multiuser-Operations.md) · [备份恢复与崩溃演练](Multiuser-Recovery.md)
+- [多人 OpenAPI、真实浏览器与容器验证](Multiuser-Validation.md)
+- [隔离 NFSv4 ACL 实验室](Multiuser-NFS4-Lab.md)仅记录隔离环境下的存储验证。
 
 ## 📖 如何阅读文档
 
@@ -127,21 +147,3 @@
 ---
 
 有关 OwlMail 的更多信息，请访问[主 README](../../README.zh-CN.md)。
-
-Previous release: [OwlMail 0.14.0](../en/Release-0.14.0.md).
-
-## 多人模式实施资料（未发布）
-
-- [技术设计](Multiuser-Design.md)
-- [分阶段实施清单](Multiuser-Implementation-Plan.md)
-- [实施进度与发布门禁](Multiuser-Progress.md)
-
-多人模式仍由运行时门禁关闭，默认单机行为保持兼容。
-
-- [多人配额、保留清理与离线迁移](Multiuser-Operations.md)（多人服务门禁仍关闭）
-
-- [多人 OpenAPI、真实浏览器与容器验证](Multiuser-Validation.md)（公开多人门禁仍关闭）
-- [多人备份恢复与崩溃演练](Multiuser-Recovery.md)（停机一致备份与进程级中断验证）
-- [隔离 NFSv4 ACL 实验室](Multiuser-NFS4-Lab.md)（原生后端、真实身份 IO 与完整状态恢复；非生产存储支持声明）
-
-Previous release: [0.15.0](./Release-0.15.0.md).

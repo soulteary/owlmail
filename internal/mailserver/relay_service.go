@@ -52,6 +52,18 @@ func (ms *MailServer) RelayService() *relay.Service {
 	return ms.relayService.Load()
 }
 
+// DeleteEmailProtected uses the same relay owner and source locks for an
+// advisory preview and a real single-message deletion. A preview reserves
+// nothing. The subsequent deletion always checks the current state again.
+func (ms *MailServer) DeleteEmailProtected(owner *relay.Service, id string, dryRun bool) error {
+	return owner.ProtectSourceDeletion([]string{id}, func() error {
+		if dryRun {
+			return ms.deleteEmail(id, true)
+		}
+		return ms.DeleteEmail(id)
+	})
+}
+
 // StartRelayRecovery begins persisted task recovery and automatic intent
 // promotion. CLI callers invoke it only after all required listeners bind.
 func (ms *MailServer) StartRelayRecovery() error {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/soulteary/owlmail/internal/types"
 )
@@ -73,5 +74,20 @@ func TestRelaySourceRemovalOnlyWaitsForMatchingActiveJobs(t *testing.T) {
 	service.dispatch()
 	if err := service.ProtectSourceDeletion([]string{"mail"}, remove); err != nil || removeCount != 2 {
 		t.Fatalf("completed relay retained its source: %v, calls %d", err, removeCount)
+	}
+}
+
+func TestRelaySourceProtectionDoesNotPruneCompletedJobs(t *testing.T) {
+	past := time.Now().Add(-2 * time.Hour)
+	store := &relayJobStore{
+		jobs:  map[string]relayJob{"expired": {ID: "expired", EmailID: "mail", CompletedAt: &past}},
+		order: []string{"expired"},
+		now:   time.Now, ttl: time.Hour,
+	}
+	if err := store.protectSourceDeletion([]string{"mail"}, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.jobs) != 1 || len(store.order) != 1 {
+		t.Fatal("preview pruned completed jobs")
 	}
 }

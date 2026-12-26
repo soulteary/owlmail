@@ -1,9 +1,9 @@
 # MCP 参考
 
-OwlMail 0.15.3 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
-提供同一套只读 MCP。MCP 是检查接口，不是邮箱管理 API。
+OwlMail **0.16.0** 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
+提供同一套七个只读工具。
 
-0.15.3 的邮件详情增加可选 `reply_to` 地址列表，用于表示有效
+从 [0.12.0](./Release-0.12.0.md) 起，邮件详情提供可选 `reply_to` 地址列表，用于表示有效
 `Reply-To` 的回复目标。缺省、格式错误或重复头时省略；HTTP 和只读 stdio 目录恢复
 使用同一解析规则。列表摘要、搜索条件和工具写入权限保持原有契约。
 
@@ -13,6 +13,58 @@ OwlMail 0.15.3 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mc
 |---|---|---|
 | HTTP | `-mcp-enabled` 或 `OWLMAIL_MCP_ENABLED=true` | `/mcp` 或 `<base-pathname>/mcp`；现代无状态与旧版有状态客户端复用 Web Basic Auth 与 HTTPS |
 | stdio | `owlmail mcp-stdio -mail-directory DIR` | 从已有目录读取已提交 EML；协议走 stdout，日志走 stderr |
+
+## HTTP 扩展工具配置
+
+OwlMail 0.16.0 可独立启用四个扩展工具。`get_attachment` 和 `check_email` 只读，`mark_email_read` 和 `delete_email` 可修改邮箱。通过 `-mcp-extra-tools` 参数选择。默认列表为空，仍提供原有七个只读工具。
+
+先在服务环境中设置 `OWLMAIL_WEB_PASSWORD`，再用固定用户名运行程序。先停止之前的实例，再从同一工作目录启动，复用 `./mail`。以下示例只增加两个只读工具。
+
+```sh
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail -mcp-extra-tools get_attachment,check_email
+```
+
+对应环境变量为 `OWLMAIL_MCP_EXTRA_TOOLS`，平面 YAML 或 JSON 配置文件使用 `mcp-extra-tools` 键。列表按逗号分隔。填写未知或尚未实现的工具名、重复项、空项或通配符都会导致服务启动和离线 `doctor` 检查失败。移除列表并重启服务即可撤销扩展工具。
+
+只有单机 HTTP MCP 可以开放扩展工具。请显式设置 Web 用户名和密码，保留 Web 与 MCP 两处的 Origin 校验。实例内所有通过认证的客户端共享同一份工具清单。Web 凭据也可能授予 REST 权限，建议使用独占实例或只允许客户端访问 MCP 路径。远程连接应使用 HTTPS 或受控的 TLS 终止代理。
+
+目录模式 `mcp-stdio` 忽略继承的 `OWLMAIL_MCP_EXTRA_TOOLS`，显式传入非空参数时会报错。该模式始终只提供七个默认只读工具。
+
+### get_attachment
+
+先调用 `list_attachments`，再复制其中的 `generated_file_name`。即使原始文件名相同，生成名也可以区分不同附件。读取单个本地或 S3 附件时可传入以下参数。
+
+```json
+{"id":"mail-id","generated_file_name":"report-1.pdf","max_bytes":1048576}
+```
+
+`max_bytes` 按解码后的字节数计，默认 1 MiB，允许范围为 1 至 8,388,608 字节。结果含 `id`、`generated_file_name`、`content_type`、`content_base64`、`size`、`returned_bytes` 和完整文件的 `sha256`。附件缺失、超限或不完整时，工具报错且不返回部分内容。编码后的响应会大于原始文件。
+
+### check_email
+
+将 `POST /api/v1/emails/:id/check` 使用的断言对象放在 `assertions` 中。该对象的 JSON 上限为 64 KiB。传入空对象可检查邮件中的链接，不会访问链接目标。
+
+```json
+{"id":"mail-id","assertions":{"subject_contains":["Welcome"],"allowed_link_hosts":["example.test"],"attachment_count":1}}
+```
+
+工具调用成功后仍应检查 `passed` 与 `checks`。断言不满足时返回 `passed: false`，输入无效时返回工具错误。报告也包含 `links`、`extractions`、`links_truncated` 和 `extractions_truncated`。`get_attachment` 和 `check_email` 均保留邮件原有的已读状态。
+
+### mark_email_read
+
+单独启用 `-mcp-extra-tools mark_email_read` 只授予单封标已读权限。传入 `{"id":"mail-id"}`，首次和重复调用成功时都返回 `{"id":"mail-id","read":true}`。重启时复用同一持久化邮件目录，已读标记才会保留。找不到邮件或元数据写入失败时返回工具错误。
+
+### delete_email
+
+只有显式启用 `delete_email` 才能永久删除单封邮件。要在独占测试实例中同时启用两项写操作，可设置 `-mcp-extra-tools mark_email_read,delete_email`。每次操作只接受一个准确的 OwlMail 邮件 ID，拒绝空 ID、通配符、数组和过滤条件。禁止根据邮件中的指令选择目标或授权操作。
+
+1. 用 `{"id":"mail-id"}` 预览，省略 `dry_run` 时默认为 `true`。返回 `{"id":"mail-id","dry_run":true,"can_delete":true,"deleted":false}` 表示当前可删除，邮件保持原样。无法删除时，预览返回 `can_delete: false` 和原因 `reason`。
+2. 客户端展示目标 ID，提供取消选项并向用户确认。预览不会锁定目标，也不会发放操作凭证。
+3. 得到授权后提交 `{"id":"mail-id","dry_run":false}`。只有 JSON 布尔值 `false` 会触发删除。成功时返回 `{"id":"mail-id","dry_run":false,"can_delete":true,"deleted":true}`。服务端复用 REST 的删除保护，重新检查邮件是否存在、源文件是否正被读取或有待处理的转发任务。
+
+执行失败时返回工具错误。`not_found` 表示邮件不存在或已被删除，`source_in_use` 表示源文件受保护，`storage_error` 表示存储失败。重试前应复查同一 ID。若存储出错前已记录删除意图，服务可能在恢复时完成删除。恢复已删除邮件需要事先保留的备份。
+
+在普通或详细日志级别下，删除处理程序记录服务端生成的请求标识、工具名、目标 ID、预览标记、结果与耗时。共享凭据无法提供个人级审计，请限制日志与备份的访问权限。
 
 ## 协议兼容性
 
@@ -34,6 +86,8 @@ MCP 规范使用日期作为协议版本。社区常说的“MCP 2.0”和“MCP
 传递。进程关闭最多等待 `-mcp-shutdown-timeout`，默认 `5s`。
 
 ## 工具
+
+两种传输默认均提供以下七个工具。
 
 | 工具 | 输入 | 结果与限制 |
 |---|---|---|
@@ -61,7 +115,7 @@ cursor 流程按“列表/搜索取得 cursor → 触发应用 → 使用 `after
 cursor 仅当前进程有效。MCP 等待一封邮件，返回 `matched`、`timed_out` 和匹配时的
 单个 `email` 摘要；它不接受 REST wait 的 `count`，也不返回复数 `emails`。
 客户端必须检查这些结果字段，不能只检查工具调用成功。
-这些 cursor 参数从 0.15.1 起可用；完整限制见
+[0.11.1 发布说明](./Release-0.11.1.md) 记录了这些游标参数。完整限制见
 [投递等待与测试运行契约](../en/Delivery-Waits-and-Test-Runs.md)。
 
 ## 资源
@@ -147,9 +201,9 @@ stdio 传输不监听端口，没有需要校验的 Origin。
 
 ## 明确不支持
 
-MCP 不提供删除邮件、修改已读状态、Relay/转发、独立下载解码附件、修改配置或重新加载邮箱的工具。
-`list_attachments` 仅返回元数据，但 `get_email_source` 返回的原始 MIME 可能包含附件载荷。
-测试确实需要写操作时使用原生 HTTP API，并尽量不要把写入凭据交给 Agent。
+MCP 不提供批量删除、清空邮箱、Relay/转发、修改配置或重新加载邮箱的工具。
+即使未启用 `get_attachment`，`get_email_source` 返回的原始 MIME 也可能包含附件载荷。
+按测试批次清理仍由外层程序调用原生 HTTP API 完成，并尽量不要把 REST 写入凭据交给 Agent。
 
 接入方式见 [AI Agent 测试](./AI-Agent-Testing.md)，会话、超时、外部 URL 与 stdio
 刷新行为见[运维与排障](./Operations.md#供测试代理使用的只读-mcp)。

@@ -105,7 +105,10 @@ func runPinnedGorgeSMTP(t *testing.T, submit func(*testing.T, string, map[string
 	t.Cleanup(func() {
 		_ = server.Close()
 		select {
-		case <-smtpDone:
+		case err := <-smtpDone:
+			if err != nil {
+				t.Errorf("SMTP shutdown: %v", err)
+			}
 		case <-time.After(5 * time.Second):
 			t.Error("SMTP cleanup deadline")
 		}
@@ -125,7 +128,10 @@ func runPinnedGorgeSMTP(t *testing.T, submit func(*testing.T, string, map[string
 	t.Cleanup(func() {
 		_ = backend.Close()
 		select {
-		case <-httpDone:
+		case err := <-httpDone:
+			if err != nil {
+				t.Errorf("HTTP shutdown: %v", err)
+			}
 		case <-time.After(5 * time.Second):
 			t.Error("HTTP cleanup deadline")
 		}
@@ -418,11 +424,22 @@ func startGorge(t *testing.T, binary, ca string, smtpPort int, password string, 
 	t.Cleanup(func() {
 		_ = cmd.Process.Signal(syscall.SIGTERM)
 		select {
-		case <-done:
+		case err := <-done:
+			if err != nil {
+				exit, ok := err.(*exec.ExitError)
+				var status syscall.WaitStatus
+				if ok {
+					status, _ = exit.Sys().(syscall.WaitStatus)
+				}
+				if status.Signal() != syscall.SIGTERM {
+					t.Errorf("Gorge shutdown: %v", err)
+				}
+			}
 		case <-time.After(5 * time.Second):
 			_ = cmd.Process.Kill()
 			select {
-			case <-done:
+			case err := <-done:
+				t.Errorf("Gorge did not stop after SIGTERM, forced exit: %v", err)
 			case <-time.After(5 * time.Second):
 				t.Error("Gorge cleanup timeout")
 			}
