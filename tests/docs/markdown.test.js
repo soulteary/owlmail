@@ -5,6 +5,7 @@ const { test } = require("bun:test");
 
 const root = path.resolve(__dirname, "../..");
 const currentVersion = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim();
+const releaseWorkflows = [".github/workflows/release.yml", "scripts/release/p03/release.yml"];
 const currentTag = `v${currentVersion}`;
 const currentReleaseNote = `Release-${currentVersion}.md`;
 const currentVersionPattern = currentVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -481,7 +482,7 @@ test("README versions distinguish default MCP, optional HTTP tools and gated mul
   const source = fs.readdirSync(directory)
     .filter((file) => file.endsWith(".go") && !file.endsWith("_test.go"))
     .map((file) => fs.readFileSync(path.join(directory, file), "utf8")).join("\n");
-  const defaults = [...source.matchAll(/mcp\.AddTool\(\w+,\s*&mcp\.Tool\{\s*Name:\s*"(\w+)"/g)].map((m) => m[1]);
+  const defaults = [...source.matchAll(/addBaseTool\(\w+,\s*\w+,\s*&mcp\.Tool\{\s*Name:\s*"(\w+)"/g)].map((m) => m[1]);
   const registry = fs.readFileSync(path.join(directory, "extra_tools.go"), "utf8");
   const extras = [...registry.matchAll(/^\s*"(\w+)":\s*\{/gm)].map((m) => m[1]);
   assert.equal(defaults.length, 7, "review the documented default tool count");
@@ -726,20 +727,25 @@ test("OpenAPI contract is linked from every translated README", () => {
 
 const comparisonBaselines = JSON.parse(fs.readFileSync(path.join(root, "docs/comparison-baselines.json"), "utf8"));
 
-test("comparison baselines identify releases and separately dated source snapshots", () => {
+test("comparison baselines identify the local build, npm release and dated source snapshots", () => {
   assert.deepEqual(comparisonBaselines.map((item) => item.project), ["OwlMail", "MailDev", "MailCatcher", "Mailpit"]);
   const [owl, maildev] = comparisonBaselines;
-  // Preserve the actual paired release until both tagged artifacts are tested together.
-  assert.equal(owl.version, "0.15.6");
-  assert.equal(owl.sha, "2701dd8c19bf2771d33e14cdb8fc15f62b465beb");
-  assert.equal(owl.release, `${owl.source}/releases/tag/v${owl.version}`);
+  assert.equal(owl.version, currentVersion);
+  assert.equal(owl.kind, "local-source");
+  assert.match(owl.reviewedSourceID, /^src-sha256-[a-f0-9]{64}$/);
+  assert.equal(owl.sourceID, "tests/compat/maildev/source_id.py");
+  assert.ok(fs.statSync(path.join(root, owl.sourceID)).isFile());
+  assert.equal(owl.sha, undefined);
+  assert.equal(owl.release, undefined);
+  assert.equal(maildev.version, "3.0.1");
+  assert.equal(maildev.sha, "96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a");
   assert.equal(maildev.release, `${maildev.source}/releases/tag/maildev%40${maildev.version}`);
   assert.match(maildev.postReleaseFix, /^[a-f0-9]{40}$/);
   assert.notEqual(maildev.postReleaseFix, maildev.sha);
   for (const { project, source, sha, version, reviewed } of comparisonBaselines) {
     assert.match(source, /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
     assert.ok(source.endsWith(`/${project.toLowerCase()}`));
-    assert.match(sha, /^[a-f0-9]{40}$/);
+    if (project !== owl.project) assert.match(sha, /^[a-f0-9]{40}$/);
     assert.match(version, /\d+\.\d+\.\d+/);
     assert.equal(new Date(reviewed).toISOString().slice(0, 10), reviewed);
   }
@@ -748,9 +754,10 @@ test("comparison baselines identify releases and separately dated source snapsho
 test("all comparison guides cite the same project versions, commits and review dates", () => {
   const [owl, maildev] = comparisonBaselines;
   const navigation = localDestinations(fs.readFileSync(path.join(root, "docs/README.md"), "utf8"));
-  const pins = comparisonBaselines.map(({ project, version, source, sha, reviewed }) =>
-    `- [${project} ${version}](${source}/tree/${sha}) · ${reviewed}`,
-  );
+  const pins = comparisonBaselines.map(({ project, version, source, sha, reviewed }) => {
+    const citation = project === owl.project ? "../../VERSION" : `${source}/tree/${sha}`;
+    return `- [${project} ${version}](${citation}) · ${reviewed}`;
+  });
   for (const locale of ["en", "zh-CN", "de", "fr", "it", "ja", "ko"]) {
     const document = `docs/${locale}/Comparison-and-Migration.md`;
     const markdown = fs.readFileSync(path.join(root, document), "utf8");
@@ -765,13 +772,15 @@ test("all comparison guides cite the same project versions, commits and review d
     for (const marker of [
       "OwlMail × MailDev × MailCatcher × Mailpit",
       "../../tests/compat/maildev/README.md",
-      "../comparison-baselines.json", owl.release, maildev.release, `${maildev.source}/commit/${maildev.postReleaseFix}`,
+      "../comparison-baselines.json", `../../${owl.sourceID}`, maildev.release, `${maildev.source}/commit/${maildev.postReleaseFix}`,
       "Streamable HTTP", "stdio", "wait_for_email", "X-OwlMail-Run-ID", "multiuser",
-      "-maildev-rest-compat", "Socket.IO", "WebSocket", "deny", "allow",
+      "-maildev-rest-compat", "Socket.IO", "WebSocket", "deny", "allow", "check-relay-rules",
+      "-mcp-clients-file", "-mcp-extra-tools", "X-OwlMail-Relay-Result", "unconfirmed", "failed",
+      "Location", "source_protected",
     ]) {
       assert.ok(markdown.includes(marker), `${document} is missing ${marker}`);
     }
-    assert.doesNotMatch(markdown, /v0\.6\.0|OwlMail 0\.10\.0|3\.0\.0-rc\.3|remains based on 0\.11\.1/);
+    assert.doesNotMatch(markdown, /0\.15\.6|0\.16\.0|v0\.6\.0|OwlMail 0\.10\.0|3\.0\.0-rc\.3|remains based on 0\.11\.1/);
     if (locale !== "en" && locale !== "zh-CN") {
       assert.match(markdown, /tests\/compat\/maildev\/README\.md\).*\b6(?:\s|개).*\b10(?:\s|개)/u,
         `${document} lacks the paired results`);
@@ -785,7 +794,7 @@ test("all comparison guides cite the same project versions, commits and review d
 const pairedDir = path.join(root, "tests/compat/maildev");
 const paired = JSON.parse(fs.readFileSync(path.join(pairedDir, "expected.json"), "utf8"));
 
-test("README migration instructions reflect the paired MailDev release checks", () => {
+test("README migration instructions reflect the paired MailDev checks", () => {
   const observations = Object.values(paired.routes);
   const matches = observations.filter(({ status }) => status === "match").length;
   for (const file of translatedReadmes) {
@@ -803,13 +812,35 @@ test("README migration instructions reflect the paired MailDev release checks", 
   }
 });
 
-test("MailDev release observations cover all facade routes and both SMTP rules", () => {
+test("MailDev observations cover all facade routes, protected sources, retries and SMTP rules", () => {
   const [owl, maildev] = comparisonBaselines;
   assert.deepEqual(paired.releases, { OwlMail: owl.version, MailDev: maildev.version });
   const lock = JSON.parse(fs.readFileSync(path.join(pairedDir, "package-lock.json"), "utf8"));
   assert.equal(lock.packages["node_modules/maildev"].version, maildev.version);
   const readme = fs.readFileSync(path.join(pairedDir, "README.md"), "utf8");
-  assert.ok(readme.includes(`commit=${owl.sha}`));
+  assert.ok(readme.includes('commit=$(python3 -B "$suite/source_id.py")'));
+  assert.ok(readme.includes(`version-kit/v4.Version=${owl.version}`));
+  assert.ok(readme.includes("version-kit/v4.Commit=$commit"));
+  for (const route of ["POST /api/email/:id/relay", "POST /api/email/:id/relay/:relayTo"]) {
+    assert.deepEqual(paired.facade_controls[route], {
+      delete_http: [409, 409, 409], duplicate_post: "already_pending",
+      result_at_timeout: "unconfirmed", source_preserved: true,
+    });
+    const { delayed } = paired.routes[route].OwlMail;
+    assert.equal(delayed.status, 500);
+    assert.equal(delayed.returned_before_ack, true);
+    assert.equal(delayed.after_ack.status, "succeeded");
+    assert.equal(delayed.after_ack.attempts, 1);
+  }
+  const retry = paired.facade_controls.retry;
+  assert.equal(retry.rejection, "failed");
+  assert.equal(retry.failed.attempts, 1);
+  assert.equal(retry.retry_status, 202);
+  assert.deepEqual(retry.failed.recipients, retry.new_job.recipients);
+  assert.equal(retry.new_job.status, "succeeded");
+  assert.equal(retry.retry_successful_job, 409);
+  assert.equal(retry.direct_post, "succeeded");
+  assert.equal(retry.smtp_transactions, 3);
   const rows = [...readme.matchAll(/^\| `([^`]+ \/api\/[^`]+)` \| (match|known_difference) \|/gm)];
   assert.deepEqual(rows.map((row) => row[1]).sort(), Object.keys(paired.routes).sort());
   assert.equal(rows.filter((row) => row[2] === "match").length, 6);
@@ -830,7 +861,7 @@ test("MailDev release observations cover all facade routes and both SMTP rules",
   }
 });
 
-test(`four-way comparison reflects the ${currentVersion} contract and paired release observations`, () => {
+test(`four-way comparison reflects the ${currentVersion} contract and paired observations`, () => {
   const routes = extractAPIRoutes();
   const facade = routes.filter((route) => route.includes(" /api/") && !route.includes(" /api/v1/"));
   assert.equal(facade.length, 16, "review the MailDev compatibility route list");
@@ -840,6 +871,12 @@ test(`four-way comparison reflects the ${currentVersion} contract and paired rel
     const document = `docs/${locale}/Comparison-and-Migration.md`;
     const markdown = fs.readFileSync(path.join(root, document), "utf8");
     const chinese = locale === "zh-CN";
+    const reference = fs.readFileSync(path.join(root, `docs/${locale}/API-Reference.md`), "utf8");
+    for (const marker of ["X-OwlMail-Relay-Job-ID", "X-OwlMail-Relay-Result", "unconfirmed", "already_pending",
+      "X-OwlMail-Delete-Conflict: source_protected", "GET /api/v1/relay-jobs?email_id=<id>",
+      "POST /api/v1/relay-jobs/:jobID/retry", "Location", "failed", "succeeded"]) {
+      assert.ok(markdown.includes(marker) && reference.includes(marker), `${locale} is missing ${marker}`);
+    }
     for (const marker of [
       "--allowed-hosts", "Prometheus", "SQLite", "maildev_delete_email", "maildev_get_attachment",
       "/api/v1/emails/wait", "/api/v1/emails/:id/check", "/api/v1/test-runs/:runID/emails",
@@ -877,7 +914,9 @@ test(`four-way comparison reflects the ${currentVersion} contract and paired rel
     assert.equal(dockerRuns.length, 1);
     assertPrivateDockerPorts(dockerRuns[0], document);
     assert.ok(dockerRuns[0].includes("OWLMAIL_MAILDEV_REST_COMPAT=true"));
-    assert.ok(dockerRuns[0].endsWith(`ghcr.io/soulteary/owlmail:${paired.releases.OwlMail}`));
+    const image = `owlmail:${paired.releases.OwlMail}-local`;
+    assert.ok(shellCommands(markdown).includes(`docker build --build-arg VERSION=${currentVersion} -t ${image} .`));
+    assert.ok(dockerRuns[0].endsWith(image));
     assert.ok(markdown.includes(currentVersion) && markdown.includes("mark_email_read"));
     assert.ok(!markdown.includes("| MCP server | Current MailDev provides one | No |"));
     assert.ok(!markdown.includes("| MCP 服务 | 当前 MailDev 提供 | 不提供 |"));
@@ -997,47 +1036,49 @@ test(`${currentVersion} release documentation and workflow stay connected`, () =
     assert.ok(markdown.includes(`"branch": "${currentTag}"`), `${reference} does not show the ${currentTag} tag`);
   }
 
-  const workflow = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
-  for (const marker of [
-    "git rev-parse --verify",
-    "git checkout --detach",
-    'DOCUMENTED_VERSION="$(tr -d \'\\r\\n\' < VERSION)"',
-    'NOTES="docs/en/Release-${VERSION#v}.md"',
-    "github.com/soulteary/version-kit/v4.Version",
-    "Verify embedded release metadata",
-    "Run release preflight checks",
-    "Scan for reachable Go vulnerabilities",
-    "Verify browser assets and documentation",
-    "govulncheck@${GOVULNCHECK_VERSION}",
-    "body_path: ${{ steps.release.outputs.notes }}",
-    "fail_on_unmatched_files: true",
-    "git fetch --force --tags origin",
-    "enable=${{ steps.moving-tags.outputs.enabled == 'true' }}",
-    "group: release-${{ github.ref }}",
-    "flavor: latest=false",
-    "Refuse to overwrite exact release image tag",
-    'scope=repository:${IMAGE_NAME}:pull',
-    'Authorization: Bearer ${REGISTRY_TOKEN}',
-    "Could not exchange the GitHub credential for a GHCR registry token",
-    "Refusing to overwrite published release image",
-    "Registry returned HTTP ${HTTP_STATUS}",
-    "failing closed",
-  ]) {
-    assert.ok(workflow.includes(marker), `.github/workflows/release.yml is missing ${marker}`);
+  for (const file of releaseWorkflows) {
+    const workflow = fs.readFileSync(path.join(root, file), "utf8");
+    for (const marker of [
+      "git rev-parse --verify",
+      "git checkout --detach",
+      'DOCUMENTED_VERSION="$(tr -d \'\\r\\n\' < VERSION)"',
+      'NOTES="docs/en/Release-${VERSION#v}.md"',
+      "github.com/soulteary/version-kit/v4.Version",
+      "Verify embedded release metadata",
+      "Run release preflight checks",
+      "Scan for reachable Go vulnerabilities",
+      "Verify browser assets and documentation",
+      "govulncheck@${GOVULNCHECK_VERSION}",
+      "body_path: ${{ steps.release.outputs.notes }}",
+      "fail_on_unmatched_files: true",
+      "git fetch --force --tags origin",
+      "enable=${{ steps.moving-tags.outputs.enabled == 'true' }}",
+      "group: release-${{ github.ref }}",
+      "flavor: latest=false",
+      "Refuse to overwrite exact release image tag",
+      'scope=repository:${IMAGE_NAME}:pull',
+      'Authorization: Bearer ${REGISTRY_TOKEN}',
+      "Could not exchange the GitHub credential for a GHCR registry token",
+      "Refusing to overwrite published release image",
+      "Registry returned HTTP ${HTTP_STATUS}",
+      "failing closed",
+    ]) {
+      assert.ok(workflow.includes(marker), `${file} is missing ${marker}`);
+    }
+    const movingTagCheck = workflow.indexOf("- name: Revalidate moving image tags");
+    const imageMetadata = workflow.indexOf("- name: Extract release image metadata");
+    const imagePush = workflow.indexOf("- name: Promote verified release image");
+    assert.ok(movingTagCheck >= 0 && movingTagCheck < imageMetadata && imageMetadata < imagePush,
+      "moving image tags must be revalidated immediately before metadata generation and image publication");
+    assert.ok(!workflow.includes("group: release-publishing"),
+      "workflow-wide release serialization can cancel an unrelated pending release");
+    const exactTagGuard = workflow.indexOf("name: Refuse to overwrite exact release image tag");
+    const goSetup = workflow.indexOf("- name: Set up Go");
+    assert.ok(exactTagGuard >= 0 && exactTagGuard < goSetup,
+      "exact release tags must be checked before expensive release builds");
+    assert.ok(!workflow.includes("type=sha,prefix=sha-"),
+      "the release workflow must not overwrite default-branch sha aliases");
   }
-  const movingTagCheck = workflow.indexOf("- name: Revalidate moving image tags");
-  const imageMetadata = workflow.indexOf("- name: Extract release image metadata");
-  const imagePush = workflow.indexOf("- name: Build and push release image");
-  assert.ok(movingTagCheck < imageMetadata && imageMetadata < imagePush,
-    "moving image tags must be revalidated immediately before metadata generation and image publication");
-  assert.ok(!workflow.includes("group: release-publishing"),
-    "workflow-wide release serialization can cancel an unrelated pending release");
-  const exactTagGuard = workflow.indexOf("- name: Refuse to overwrite exact release image tag");
-  const goSetup = workflow.indexOf("- name: Set up Go");
-  assert.ok(exactTagGuard >= 0 && exactTagGuard < goSetup,
-    "exact release tags must be checked before expensive release builds");
-  assert.ok(!workflow.includes("type=sha,prefix=sha-"),
-    "the release workflow must not overwrite default-branch sha aliases");
 
   for (const reference of [
     `docs/en/${currentReleaseNote}`,
@@ -1068,26 +1109,28 @@ test(`${currentVersion} release documentation and workflow stay connected`, () =
 });
 
 test("release workflow preserves supply-chain evidence", () => {
-  const workflow = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
-  for (const marker of [
-    "id-token: write",
-    "attestations: write",
-    "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56",
-    "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
-    "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
-    "subject-checksums: checksums.txt",
-    "checksums.txt.sigstore.json",
-    "sbom: true",
-    "provenance: mode=max",
-    "push-to-registry: true",
-    "org.opencontainers.image.source",
-    "org.opencontainers.image.revision",
-    "org.opencontainers.image.version",
-    "org.opencontainers.image.licenses=MIT",
-    'cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"',
-    '"${GITHUB_REF}" != "refs/tags/${VERSION}"',
-  ]) {
-    assert.ok(workflow.includes(marker), `.github/workflows/release.yml is missing ${marker}`);
+  for (const file of releaseWorkflows) {
+    const workflow = fs.readFileSync(path.join(root, file), "utf8");
+    for (const marker of [
+      "id-token: write",
+      "attestations: write",
+      "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56",
+      "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
+      "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
+      "subject-checksums: checksums.txt",
+      "checksums.txt.sigstore.json",
+      "sbom: true",
+      "provenance: mode=max",
+      "push-to-registry: true",
+      "org.opencontainers.image.source",
+      "org.opencontainers.image.revision",
+      "org.opencontainers.image.version",
+      "org.opencontainers.image.licenses=MIT",
+      'cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"',
+      '"${GITHUB_REF}" != "refs/tags/${VERSION}"',
+    ]) {
+      assert.ok(workflow.includes(marker), `${file} is missing ${marker}`);
+    }
   }
 
   for (const guide of ["docs/en/Releasing.md", "docs/zh-CN/Releasing.md"]) {

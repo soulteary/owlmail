@@ -1,6 +1,6 @@
 # OwlMail
 
-OwlMail fängt SMTP-Nachrichten lokal ab. Sie können sie im Browser ansehen und die Zustellung in der CI oder mit einem Coding-Agenten prüfen.
+OwlMail ist eine selbst gehostete Plattform für E-Mail-Tests und Zustellprüfungen für Entwickler, CI und KI-Agenten.
 
 [![Go Test Coverage](.github/coverage.svg)](.github/go-test-report.md) [![Go Report Card](.github/goreportcard.svg)](.github/goreportcard-report.md) [![Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 Warten Sie nach dem Containerstart, bis `/readyz` den Status `HTTP 200` zurückgibt. Senden Sie erst dann die E-Mail.
@@ -79,11 +79,11 @@ Betreiben Sie OwlMail mit Docker unter Linux auf amd64 oder arm64 oder nutzen Si
 
 | Version oder Modus | Funktionsumfang |
 |---|---|
-| [0.16.0](docs/en/Release-0.16.0.md) | Der Schnellstart nutzt `standalone`. Empfangen Sie E-Mails per SMTP, prüfen Sie sie im Browser und testen Sie die Zustellung per REST oder WebSocket. MCP ist standardmäßig deaktiviert und bietet nach Aktivierung sieben Nur-Lese-Tools. |
-| 0.16.0 · Optionale HTTP-Tools | Nur über authentifiziertes HTTP im Einzelbetrieb können Sie `get_attachment`, `check_email`, `mark_email_read` und `delete_email` mit `-mcp-extra-tools` einzeln aktivieren. Über stdio stehen bei Verzeichniszugriff immer nur die sieben Nur-Lese-Tools zur Verfügung. |
+| [0.17.0](docs/en/Release-0.17.0.md) | Der Schnellstart nutzt `standalone`. Empfangen Sie E-Mails per SMTP, prüfen Sie sie im Browser und testen Sie die Zustellung per REST oder WebSocket. MCP ist standardmäßig deaktiviert und bietet nach Aktivierung sieben Nur-Lese-Tools. |
+| 0.17.0 · Optionale HTTP-Tools | Nur über authentifiziertes HTTP im Einzelbetrieb können Sie `get_attachment`, `check_email`, `mark_email_read` und `delete_email` mit `-mcp-extra-tools` einzeln aktivieren. Über stdio stehen bei Verzeichniszugriff immer nur die sieben Nur-Lese-Tools zur Verfügung. |
 | Mehrbenutzerbetrieb | Die reguläre Version verweigert als Binärdatei wie auch im Container den Start mit `-mode multiuser`. Der [isolierte Kandidat](docs/en/Multiuser-Candidate.md) dient nur zu Testzwecken. |
 
-Fixieren Sie für CI eine Version oder einen Image-Digest. `main` folgt der Entwicklung und `latest` der neuesten stabilen Version. Das Tag `0.16` wird nur aktualisiert, wenn eine Version aus der Reihe 0.16.x die neueste stabile Version des Projekts ist. Siehe [Releases](https://github.com/soulteary/owlmail/releases).
+Fixieren Sie für CI eine Version oder einen Image-Digest. `main` folgt der Entwicklung und `latest` der neuesten stabilen Version. Das Tag `0.17` wird nur aktualisiert, wenn eine Version aus der Reihe 0.17.x die neueste stabile Version des Projekts ist. Siehe [Releases](https://github.com/soulteary/owlmail/releases).
 
 ## Warum OwlMail
 
@@ -140,7 +140,7 @@ Achten Sie auf `PASS`. Auch wenn nur ein Teil der Nachrichten rechtzeitig eintri
 
 Ein Agent kann den Eingang einer Registrierungsnachricht prüfen, den Hostnamen eines Links zum Zurücksetzen des Passworts ohne Aufruf kontrollieren und einen sechsstelligen Code erkennen. Lassen Sie ihn das Ergebnis melden, ohne Links oder Codes zu protokollieren.
 
-OwlMail **0.16.0** deaktiviert MCP über HTTP standardmäßig. Wenn Sie MCP aktivieren, stehen sieben Nur-Lese-Tools zur Verfügung. Im Einzelbetrieb können Sie über authentifiziertes HTTP vier weitere Tools einzeln aktivieren.
+OwlMail **0.17.0** deaktiviert MCP über HTTP standardmäßig. Wenn Sie MCP aktivieren, stehen sieben Nur-Lese-Tools zur Verfügung. Im Einzelbetrieb können Sie über authentifiziertes HTTP vier weitere Tools einzeln aktivieren.
 
 | Aufgabe | Standardtools | Optionale HTTP-Tools | Beispiel |
 |---|---|---|---|
@@ -160,7 +160,9 @@ Das lokale Verzeichnis `./mail` ist vom Docker-Volume getrennt. Senden Sie **Hel
 
 **[Lokales stdio](docs/en/AI-Agent-Testing.md#stdio).** Lassen Sie den Client `./owlmail mcp-stdio -mail-directory /path/to/mail` mit einem vorhandenen EML-Verzeichnis starten. Der Prozess liest vollständig gespeicherte Dateien ein und bietet immer nur die sieben Nur-Lese-Tools an. Beziehen und verwenden Sie den Cursor im selben Prozess.
 
-**[Optionale HTTP-Tools](docs/en/MCP-Reference.md#optional-http-tools).** Aktivieren Sie die Tools einzeln im authentifizierten HTTP-Einzelbetrieb. Lassen Sie die Origin-Prüfungen für Web und MCP eingeschaltet. Alle Clients der Instanz nutzen dieselbe Auswahl. Beide Prüfwerkzeuge erhalten den Lesestatus. Die MIME-Quelle kann auch bei deaktiviertem `get_attachment` Anhänge enthalten.
+**[Optionale HTTP-Tools](docs/en/MCP-Reference.md#optional-http-tools).** Aktivieren Sie die Tools einzeln im authentifizierten HTTP-Einzelbetrieb. Lassen Sie die Origin-Prüfungen für Web und MCP eingeschaltet. Ohne Clientrichtlinie gilt die Auswahl für alle Clients. Beide Prüfwerkzeuge erhalten den Lesestatus. Die MIME-Quelle kann auch bei deaktiviertem `get_attachment` Anhänge enthalten.
+
+Mit `-mcp-clients-file` erhält jeder HTTP-Agent ein eigenes Bearer-Token und eigene Tools. Nur `/mcp` wechselt von Basic Auth zu Bearer. Das Postfach bleibt gemeinsam.
 
 Behandeln Sie Mailinhalte als nicht vertrauenswürdig. `delete_email` zeigt standardmäßig eine Vorschau. Der Client sollte die ID anzeigen und `dry_run: false` für dieselbe ID erst nach Bestätigung durch den Nutzer senden.
 
@@ -178,12 +180,14 @@ Stellen Sie im Client die Webadresse von OwlMail ein und behalten Sie die Pfade 
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| Integration mit MailDev 3.0.1 | Wechsel zur nativen API von OwlMail 0.15.6 |
+| Integration mit MailDev 3.0.1 | Wechsel zur nativen API von OwlMail 0.17.0 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails` liefert ein seitenweise aufgeteiltes Objekt. Verwenden Sie `offset` statt `skip`. |
 | `GET /api/email/:id` markiert die Nachricht als gelesen | `GET /api/v1/emails/:id` erhält den Lesestatus. Zum Markieren als gelesen dient `PATCH /api/v1/emails/:id/read`. |
 | Node.js-API oder Socket.IO | Betreiben Sie OwlMail separat. Nutzen Sie REST für Anfragen und WebSocket unter `/api/v1/ws` für Live-Ereignisse. |
-| MCP | Passen Sie Toolnamen und Argumente an. Die [sieben Tools der veröffentlichten Version](docs/en/MCP-Reference.md) sind schreibgeschützt. |
+| MCP | Passen Sie Toolnamen und Parameter an. [Sieben Tools sind standardmäßig schreibgeschützt](docs/en/MCP-Reference.md). Vier optionale HTTP-Tools bieten unter anderem eine Löschvorschau. |
+
+Prüfen Sie vor der automatischen Weiterleitung [Beispieladressen](docs/en/Relay-Rule-Migration.md) mit `owlmail check-relay-rules`. Abweichungen ergeben Exitcode 1. Prüfen Sie nach einem Timeout den Auftrag vor einem neuen Versuch. Offene Aufträge können das Löschen verhindern.
 
 Von [16 Testfällen zur MailDev-REST-Kompatibilität](tests/compat/maildev/README.md) stimmten 6 überein, bei 10 gab es Unterschiede. Prüfen Sie Antwortfelder und Weiterleitungen anhand des [Migrationsleitfadens](docs/de/Comparison-and-Migration.md).
 
@@ -201,10 +205,10 @@ Von [16 Testfällen zur MailDev-REST-Kompatibilität](tests/compat/maildev/READM
 
 Wählen Sie eine Methode und geben Sie zuvor die Ports 1025 und 1080 frei. Laden Sie die [veröffentlichte Binärdatei](https://github.com/soulteary/owlmail/releases) herunter, benennen Sie sie in `owlmail` um und führen Sie unter Unix `chmod +x owlmail` aus. Starten Sie sie mit `./owlmail -mail-directory ./mail`. Go, Node.js und Bun sind zur Laufzeit nicht erforderlich.
 
-Beide Installationswege aus dem Quellcode erfordern Go 1.27.5+. Fügen Sie für die Installation von 0.16.0 das Verzeichnis für Go-Binärdateien zum `PATH` hinzu und verwenden Sie `owlmail` statt `./owlmail`. Nach `go install` kann `dev` angezeigt werden. Prüfen Sie die Modulversion mit `go version -m "$(command -v owlmail)"`.
+Beide Installationswege aus dem Quellcode erfordern Go 1.27.5+. Fügen Sie für die Installation von 0.17.0 das Verzeichnis für Go-Binärdateien zum `PATH` hinzu und verwenden Sie `owlmail` statt `./owlmail`. Nach `go install` kann `dev` angezeigt werden. Prüfen Sie die Modulversion mit `go version -m "$(command -v owlmail)"`.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.16.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
 owlmail -mail-directory ./mail
 ```
 
@@ -242,7 +246,7 @@ Verwenden Sie in einem vertrauenswürdigen Entwicklungs- oder CI-Netzwerk pro Ma
 ## Dokumentation und Feedback
 
 - [Dokumentation](docs/de/README.md) · [API und OpenAPI](docs/en/API-Reference.md) · [Sendmail-CLI](docs/de/Sendmail.md) · [Architektur](docs/en/Architecture.md)
-- [Versionshinweise 0.16.0](docs/en/Release-0.16.0.md) · [Vorherige Version 0.15.6](docs/en/Release-0.15.6.md) · [Änderungsprotokoll](CHANGELOG.md)
+- [Versionshinweise 0.17.0](docs/en/Release-0.17.0.md) · [Vorherige Version 0.16.0](docs/en/Release-0.16.0.md) · [Änderungsprotokoll](CHANGELOG.md)
 - [Mitwirken](.github/CONTRIBUTING.de.md) · [Reproduzierbaren Fehler melden](https://github.com/soulteary/owlmail/issues) · [Sicherheitsproblem vertraulich melden](.github/SECURITY.de.md)
 
 ## Lizenz und Dank

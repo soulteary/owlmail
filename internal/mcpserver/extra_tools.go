@@ -13,8 +13,9 @@ import (
 // ExtraTools is an immutable per-instance selection. The zero value is the
 // original seven-tool mailbox. Only HTTP startup resolves a nonempty selection.
 type ExtraTools struct {
-	names []string
-	tools map[string]extraTool
+	names   []string
+	tools   map[string]extraTool
+	clients []config.MCPClient
 }
 
 type extraTool struct {
@@ -52,11 +53,11 @@ func resolveExtraTools(cfg *config.Config, available map[string]extraTool) (Extr
 	if cfg == nil {
 		return ExtraTools{}, fmt.Errorf("MCP configuration is nil")
 	}
-	names, err := cfg.HTTPMCPExtraTools()
-	if err != nil || len(names) == 0 {
+	names, clients, err := cfg.HTTPMCPPolicy()
+	if err != nil || (len(names) == 0 && len(clients) == 0) {
 		return ExtraTools{}, err
 	}
-	selection := ExtraTools{names: names, tools: make(map[string]extraTool, len(names))}
+	selection := ExtraTools{clients: clients, names: names, tools: make(map[string]extraTool, len(names))}
 	for _, name := range names {
 		tool := available[name]
 		if tool.register == nil {
@@ -69,6 +70,9 @@ func resolveExtraTools(cfg *config.Config, available map[string]extraTool) (Extr
 
 // Description is suitable for startup logs and never includes credentials.
 func (extras ExtraTools) Description() string {
+	if len(extras.clients) > 0 {
+		return fmt.Sprintf("MCP with %d client policies", len(extras.clients))
+	}
 	if len(extras.names) == 0 {
 		return "Read-only MCP"
 	}

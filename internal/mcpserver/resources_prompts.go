@@ -26,32 +26,37 @@ type inboxStats struct {
 	Read   int `json:"read"`
 }
 
-func registerResources(server *mcp.Server, mailbox *mailserver.MailServer, service *Service) {
-	server.AddResource(&mcp.Resource{
-		URI: "owlmail://inbox", Name: "inbox", Title: "OwlMail inbox",
-		Description: "The 50 newest compact email summaries. Full HTML, source, headers, and attachment bytes are omitted.",
-		MIMEType:    "application/json",
-	}, func(_ context.Context, request *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		previews, total := mailbox.QueryEmailPreviews(mailserver.EmailQuery{SortBy: "store", SortOrder: "desc", Limit: defaultPageSize})
-		return jsonResource(request.Params.URI, emailPageResource{
-			Total: total, Emails: service.makeSummaries(previews),
+func registerResources(server *mcp.Server, mailbox *mailserver.MailServer, service *Service, access toolAccess) {
+	if access.allows("list_emails") {
+		server.AddResource(&mcp.Resource{
+			URI: "owlmail://inbox", Name: "inbox", Title: "OwlMail inbox",
+			Description: "The 50 newest compact email summaries. Full HTML, source, headers, and attachment bytes are omitted.",
+			MIMEType:    "application/json",
+		}, func(_ context.Context, request *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			previews, total := mailbox.QueryEmailPreviews(mailserver.EmailQuery{SortBy: "store", SortOrder: "desc", Limit: defaultPageSize})
+			return jsonResource(request.Params.URI, emailPageResource{
+				Total: total, Emails: service.makeSummaries(previews),
+			})
 		})
-	})
 
-	server.AddResource(&mcp.Resource{
-		URI: "owlmail://stats", Name: "stats", Title: "OwlMail inbox statistics",
-		Description: "Bounded read-only total, read, and unread mailbox counts.",
-		MIMEType:    "application/json",
-	}, func(_ context.Context, request *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		stats := mailbox.GetEmailStats()
-		total, _ := stats["total"].(int)
-		unread, _ := stats["unread"].(int)
-		read, _ := stats["read"].(int)
-		return jsonResource(request.Params.URI, inboxStats{
-			Total: total, Unread: unread, Read: read,
+		server.AddResource(&mcp.Resource{
+			URI: "owlmail://stats", Name: "stats", Title: "OwlMail inbox statistics",
+			Description: "Bounded read-only total, read, and unread mailbox counts.",
+			MIMEType:    "application/json",
+		}, func(_ context.Context, request *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			stats := mailbox.GetEmailStats()
+			total, _ := stats["total"].(int)
+			unread, _ := stats["unread"].(int)
+			read, _ := stats["read"].(int)
+			return jsonResource(request.Params.URI, inboxStats{
+				Total: total, Unread: unread, Read: read,
+			})
 		})
-	})
 
+	}
+	if !access.allows("get_email") {
+		return
+	}
 	server.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: "owlmail://email/{id}", Name: "email", Title: "OwlMail email",
 		Description: "A detached email snapshot with bounded plain text and without HTML, source, headers, or attachment bytes.",
@@ -116,7 +121,10 @@ func boundedUTF8(value string, maximum int) (string, error) {
 
 func utf8Start(value byte) bool { return value&0xc0 != 0x80 }
 
-func registerPrompts(server *mcp.Server, service *Service) {
+func registerPrompts(server *mcp.Server, service *Service, access toolAccess) {
+	if !access.allows("wait_for_email") {
+		return
+	}
 	maximum := service.maxWaitTimeout
 	if service.sessionTimeout < maximum {
 		maximum = service.sessionTimeout
@@ -125,25 +133,27 @@ func registerPrompts(server *mcp.Server, service *Service) {
 	if maximum < time.Second {
 		timeoutDescription = "Omit to use the configured sub-second service timeout"
 	}
-	server.AddPrompt(&mcp.Prompt{
-		Name: "registration_verification_email", Title: "Inspect a registration verification email",
-		Description: "Wait for and inspect a registration or account-verification email without changing the inbox.",
-		Arguments: []*mcp.PromptArgument{
-			{Name: "recipient", Description: "Expected recipient email address", Required: true},
-			{Name: "subject", Description: "Optional expected subject substring"},
-			{Name: "timeout_seconds", Description: timeoutDescription},
-		},
-	}, verificationPrompt("registration or account-verification", maximum))
+	if access.allows("get_email") {
+		server.AddPrompt(&mcp.Prompt{
+			Name: "registration_verification_email", Title: "Inspect a registration verification email",
+			Description: "Wait for and inspect a registration or account-verification email without changing the inbox.",
+			Arguments: []*mcp.PromptArgument{
+				{Name: "recipient", Description: "Expected recipient email address", Required: true},
+				{Name: "subject", Description: "Optional expected subject substring"},
+				{Name: "timeout_seconds", Description: timeoutDescription},
+			},
+		}, verificationPrompt("registration or account-verification", maximum))
 
-	server.AddPrompt(&mcp.Prompt{
-		Name: "password_reset_email", Title: "Inspect a password reset email",
-		Description: "Wait for and inspect a password-reset email without changing the inbox.",
-		Arguments: []*mcp.PromptArgument{
-			{Name: "recipient", Description: "Expected recipient email address", Required: true},
-			{Name: "subject", Description: "Optional expected subject substring"},
-			{Name: "timeout_seconds", Description: timeoutDescription},
-		},
-	}, verificationPrompt("password-reset", maximum))
+		server.AddPrompt(&mcp.Prompt{
+			Name: "password_reset_email", Title: "Inspect a password reset email",
+			Description: "Wait for and inspect a password-reset email without changing the inbox.",
+			Arguments: []*mcp.PromptArgument{
+				{Name: "recipient", Description: "Expected recipient email address", Required: true},
+				{Name: "subject", Description: "Optional expected subject substring"},
+				{Name: "timeout_seconds", Description: timeoutDescription},
+			},
+		}, verificationPrompt("password-reset", maximum))
+	}
 
 	server.AddPrompt(&mcp.Prompt{
 		Name: "wait_for_delivery", Title: "Wait for email delivery",

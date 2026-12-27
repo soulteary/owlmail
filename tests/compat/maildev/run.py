@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the two pinned releases. No service URL or external relay is accepted."""
+"""Compare the OwlMail source build with the pinned MailDev package. No service URL or external relay is accepted."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -10,6 +10,7 @@ import time
 from urllib.parse import quote
 
 from servers import HERE, SAMPLE, TO, instance, require
+from source_id import source_id
 
 LIST = "GET /api/email"
 SUMMARY = "GET /api/email/summary"
@@ -74,8 +75,7 @@ def response(server, ids, method_path, *, identifier="missing", filename="missin
     if headers.get("Content-Disposition"):
         item["disposition"] = headers["Content-Disposition"]
     if headers.get("Location"):
-        job_id = headers["X-OwlMail-Relay-Job-ID"]
-        require(job_id and headers["Location"] == "/api/v1/relay-jobs/" + job_id, "relay job link mismatch")
+        check_job_link(headers)
         item["location"] = "/api/v1/relay-jobs/<job>"
     return normalized(item, server, ids)
 
@@ -94,7 +94,7 @@ def version(server):
     if server.product == "OwlMail":
         info = server.request("GET", "/api/v1/version")[2]
         require(info["version"].lstrip("v") == PINS["OwlMail"]["version"]
-                and info["commit"] == PINS["OwlMail"]["sha"], "unexpected OwlMail version or commit")
+                and info["commit"] == (PINS["OwlMail"].get("sha") or source_id()), "unexpected OwlMail version or build identifier")
 
 
 def config(server):
@@ -234,7 +234,59 @@ def restart(server, rows):
         rows[CLEAR][name] = item
 
 
-def slow_relay(server, rows, route):
+def check_job_link(headers):
+    job_id = headers.get("X-OwlMail-Relay-Job-ID")
+    require(job_id and headers.get("Location") == "/api/v1/relay-jobs/" + job_id, "missing relay status URL")
+    return headers["Location"]
+
+
+def relay_controls(server):
+    """Use a separate synthetic message to check retry behavior after a definite 550."""
+    server.send()
+    identifier = listing(server)[0]["id"]
+    path = f"/api/email/{identifier}/relay/{OTHER}"
+    server.sink.reject = True
+    status, _, _, headers = server.request("POST", path)
+    first = check_job_link(headers)
+    result = headers.get("X-OwlMail-Relay-Result")
+    require(status == 500 and result == "failed", "definite rejection missing")
+    failed = wait_job(server, first)
+    require(failed["status"] == "failed" and failed["attempts"] == 1, "expected terminal SMTP rejection")
+    server.sink.reject = False
+    status, _, body, headers = server.request("POST", first + "/retry")
+    retry = headers.get("Location")
+    require(status == 202 and retry and retry != first and body["data"]["statusUrl"] == retry,
+            "retry needs a separate job")
+    done = wait_job(server, retry)
+    require(done["status"] == "succeeded" and done["recipients"] == [OTHER], "unexpected retry target")
+    repeated = server.request("POST", retry + "/retry")[0]
+    require(repeated == 409, "replayed successful job")
+    status, _, _, headers = server.request("POST", path)
+    direct = check_job_link(headers)
+    require(status == 200 and direct != retry and headers.get("X-OwlMail-Relay-Result") == "succeeded",
+            "successful relay result missing")
+    require(server.sink.deliveries == [[OTHER]] * 3, "unexpected number of SMTP submissions")
+    return {"rejection": result, "failed": failed, "retry_status": 202, "new_job": done,
+            "retry_successful_job": repeated, "direct_post": "succeeded", "smtp_transactions": 3}
+
+
+def pending_controls(server, identifier, path):
+    status, _, _, headers = server.request("POST", path)
+    require(status == 500 and headers.get("X-OwlMail-Relay-Result") == "already_pending"
+            and not headers.get("Location") and not headers.get("Retry-After"), "duplicate pending relay")
+    blocked = []
+    for verb, target, payload in (("DELETE", "/api/email/" + identifier, None),
+                                  ("POST", "/api/email/delete", {"ids": [identifier]}),
+                                  ("DELETE", "/api/email/all", None)):
+        status, _, _, headers = server.request(verb, target, payload)
+        require(status == 409 and headers.get("X-OwlMail-Delete-Conflict") == "source_protected",
+                "source protection missing")
+        blocked.append(status)
+    require([m["id"] for m in listing(server)] == [identifier], "relay source disappeared")
+    return {"duplicate_post": "already_pending", "delete_http": blocked, "source_preserved": True}
+
+
+def slow_relay(server, rows, route, controls=None):
     """Hold the local SMTP response across the facade's 30-second wait boundary."""
     server.send()
     identifier = listing(server)[0]["id"]
@@ -249,6 +301,8 @@ def slow_relay(server, rows, route):
             require(sink.received.wait(5), "no delayed DATA")
             if route == RELAY:
                 rows[DELETE]["pending"] = response(server, {}, DELETE, identifier=identifier)
+            if controls is not None:
+                controls[route] = pending_controls(server, identifier, path)
             time.sleep(max(0, start + 28 - time.monotonic()))
             require(not pending.done(), "relay did not wait for downstream")
             time.sleep(max(0, start + 32 - time.monotonic()))
@@ -258,7 +312,13 @@ def slow_relay(server, rows, route):
         status, kind, body, headers = pending.result()
     item = {"status": status, "type": kind, "body": body, "returned_before_ack": returned}
     if server.product == "OwlMail":
-        item["after_ack"] = wait_job(server, headers["Location"])
+        item["after_ack"] = wait_job(server, check_job_link(headers))
+        if controls is not None:
+            require(status == 500 and returned and headers.get("X-OwlMail-Relay-Result") == "unconfirmed"
+                    and not headers.get("Retry-After"), "slow relay must direct callers to check the existing job")
+            require(item["after_ack"]["status"] == "succeeded" and item["after_ack"]["attempts"] == 1,
+                    "expected one successful submission after the HTTP deadline")
+            controls[route]["result_at_timeout"] = "unconfirmed"
     item["remaining_after_ack"] = len(listing(server))
     require(sink.deliveries == [[target]], "unexpected retries or recipients")
     rows[route]["delayed"] = item
@@ -278,7 +338,7 @@ def automatic(product, opts, rules, target, control):
         return sorted(server.sink.deliveries)
 
 
-def exercise(product, opts, rows, rules, native):
+def exercise(product, opts, rows, rules, native, controls=None):
     with instance(product, opts) as server:
         with server.running():
             check_mailbox(server, rows, native)
@@ -288,9 +348,13 @@ def exercise(product, opts, rows, rules, native):
         rules[name] = automatic(product, opts, *spec)
     print(product, "completed ordinary requests and both rules. Checking delayed DATA.", flush=True)
 
+    if controls is not None:
+        with instance(product, opts) as server, server.running():
+            controls["retry"] = relay_controls(server)
+
     def delayed(route):
         with instance(product, opts) as server, server.running():
-            slow_relay(server, rows, route)
+            slow_relay(server, rows, route, controls)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(delayed, (RELAY, OVERRIDE)))
@@ -323,6 +387,9 @@ def verify(actual, expected):
         if not equal(actual[key], expected[key]):
             print(f"new_difference   {key}")
             changed.append(key)
+    if not equal(actual.get("facade_controls"), expected.get("facade_controls")):
+        print("new_difference   facade_controls")
+        changed.append("facade_controls")
     return not changed and equal(actual, expected)
 
 
@@ -360,18 +427,23 @@ def main():
     rules = {name: {} for name in rows}
     native = {}
     statuses = {}
+    controls = {}
     error = None
     expected = json.loads(EXPECTED.read_text())
+    build = source_id()
     try:
         disabled(opts, statuses)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            tasks = [pool.submit(exercise, product, opts, rows[product], rules[product], native)
+            tasks = [pool.submit(exercise, product, opts, rows[product], rules[product], native,
+                                 controls if product == "OwlMail" else None)
                      for product in rows]
             for task in tasks:
                 task.result()
     except Exception as exc:
         error = exc
     actual = snapshot(rows, rules, native, statuses, expected, error is not None)
+    actual["facade_controls"] = controls
+    require(source_id() == build, "source inputs changed during the test")
     success = verify(actual, expected)
     report = json.dumps(actual, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
     if opts.report:
@@ -379,7 +451,7 @@ def main():
             out.write(report)
     if error is not None:
         raise error
-    require(success, "new difference in routes, disabled controls, native checks or rules")
+    require(success, "new difference in routes, facade controls, native checks or rules")
 
 
 if __name__ == "__main__":

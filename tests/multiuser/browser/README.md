@@ -1,6 +1,8 @@
 # Browser checks against a multiuser candidate
 
-[简体中文](README.zh-CN.md) · [Existing Playwright suites](../../browser/README.md)
+[简体中文](README.zh-CN.md) · [Existing Playwright suites](../../browser/README.md) · [P05 restricted checks](../Acceptance.md)
+
+Add `--explicit-only` to the command below for P04. The runner binds future delivery routes for both users before sending test mail.
 
 Use a trusted candidate that can start in multiuser mode on an isolated test
 host. The ordinary release binary still rejects this configuration. The runner

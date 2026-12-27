@@ -1,6 +1,8 @@
 # Two-user checks against the candidate CLI
 
-[中文](Candidate-CLI.zh-CN.md) · [Identity scenarios](README.md) · [Notification scenarios](Notifications.md)
+[中文](Candidate-CLI.zh-CN.md) · [Identity scenarios](README.md) · [Notification scenarios](Notifications.md) · [P05 restricted checks](Acceptance.md)
+
+The instructions below describe the dual-policy experiment. For P04, use an immutable image reference and add `--explicit-only`. Only the `explicit-history` service starts. The second service is an offline refusal control.
 
 Use the [CLI runner](u3.py) only with a separately reviewed local candidate
 image containing the normal `/app/owlmail` executable. Supply its reviewed
@@ -16,7 +18,7 @@ cleanup succeeds.
 
 ## Run
 
-From the repository root, run the [nine offline tests](test_u3.py) with
+From the repository root, run the [offline tests](test_u3.py) with
 `python3 -B tests/multiuser/test_u3.py`. They simulate the container engine
 to check image identity, restarts, timing and cleanup without starting Docker.
 

@@ -2,7 +2,7 @@
 
 [English](./Delivery-Waits-and-Test-Runs.md) · [简体中文](../zh-CN/Delivery-Waits-and-Test-Runs.md)
 
-These examples target [OwlMail 0.16.0](./Release-0.16.0.md). The
+These examples target [OwlMail 0.17.0](./Release-0.17.0.md). The
 [0.11.1 release notes](./Release-0.11.1.md) document the introduction of
 delivery cursors, test-run filters and scoped cleanup.
 
@@ -64,8 +64,7 @@ has its own cursors. MCP `list_emails` and `search_emails` return a `cursor` and
 `after`, `run_id`, and `recipient` to `wait_for_email`. With `after`, use exact
 `recipient` rather than the legacy substring `to`. Omitting `after` preserves
 the existing new-delivery-only contract. Existing MCP session/process quotas
-still apply; cursor-based waits also share the mailbox wait quota. MCP stays
-read-only and exposes no cleanup tool.
+still apply; cursor-based waits also share the mailbox wait quota. `wait_for_email` is read-only. The [optional HTTP tools](MCP-Reference.md) include single-message deletion. Use REST for run-scoped cleanup.
 
 MCP `wait_for_email` accepts no `count` parameter and returns at most one summary
 in `email`, with `matched` and `timed_out`. The `count` threshold and plural

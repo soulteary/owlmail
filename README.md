@@ -1,6 +1,6 @@
 # OwlMail
 
-OwlMail captures SMTP messages locally so you can preview them in a browser and verify delivery in CI or with a coding agent.
+OwlMail is a self-hosted email testing and delivery verification platform for developers, CI and AI agents.
 
 [![Go Test Coverage](.github/coverage.svg)](.github/go-test-report.md) [![Go Report Card](.github/goreportcard.svg)](.github/goreportcard-report.md) [![Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 After the container starts, check that `/readyz` returns `HTTP 200` before sending mail.
@@ -79,11 +79,11 @@ Self-host OwlMail with Docker on Linux amd64 or arm64, or use a [single Go execu
 
 | Build or mode | What you can use |
 |---|---|
-| [0.16.0](docs/en/Release-0.16.0.md) | The quick start uses `standalone`. Capture SMTP mail, inspect it in the browser and test delivery via REST or WebSocket. MCP is off by default and offers seven read-only tools when enabled. |
-| 0.16.0 · Optional HTTP tools | Only authenticated standalone HTTP supports enabling `get_attachment`, `check_email`, `mark_email_read` and `delete_email` individually with `-mcp-extra-tools`. Directory stdio always has seven read-only tools. |
+| [0.17.0](docs/en/Release-0.17.0.md) | The quick start uses `standalone`. Capture SMTP mail, inspect it in the browser and test delivery via REST or WebSocket. MCP is off by default and offers seven read-only tools when enabled. |
+| 0.17.0 · Optional HTTP tools | Only authenticated standalone HTTP supports enabling `get_attachment`, `check_email`, `mark_email_read` and `delete_email` individually with `-mcp-extra-tools`. Directory stdio always has seven read-only tools. |
 | Multiuser | Normal binaries and container images refuse to start with `-mode multiuser`. The [isolated candidate](docs/en/Multiuser-Candidate.md) is for testing only. |
 
-Pin a release or image digest for repeatable CI. `main` tracks development and `latest` tracks the newest stable release. The minor tag `0.16` can move when a 0.16.x release is the newest stable release overall. See [Releases](https://github.com/soulteary/owlmail/releases) for published artifacts.
+Pin a release or image digest for repeatable CI. `main` tracks development and `latest` tracks the newest stable release. The minor tag `0.17` can move when a 0.17.x release is the newest stable release overall. See [Releases](https://github.com/soulteary/owlmail/releases) for published artifacts.
 
 ## Why OwlMail
 
@@ -140,7 +140,7 @@ Look for `PASS`. A partial timeout or failed assertion can still return HTTP 200
 
 An agent can verify that a signup email arrived, check the host of a password-reset link without opening it and flag a six-digit code as a candidate. Ask it to report the result without logging links or codes.
 
-OwlMail **0.16.0** keeps HTTP MCP off by default. When enabled, it offers seven read-only tools. On authenticated standalone HTTP, you can enable four more tools individually.
+OwlMail **0.17.0** keeps HTTP MCP off by default. When enabled, it offers seven read-only tools. On authenticated standalone HTTP, you can enable four more tools individually.
 
 | Task | Default tools | Optional HTTP tools | Example |
 |---|---|---|---|
@@ -160,7 +160,9 @@ In a second terminal, repeat step 2 to send **Hello OwlMail** to `./mail`. The D
 
 **[Local stdio](docs/en/AI-Agent-Testing.md#stdio).** Have the client launch `./owlmail mcp-stdio -mail-directory /path/to/mail` against an existing EML directory. It scans committed files and always exposes only the seven read-only tools. Obtain and use the cursor in the same process.
 
-**[Optional HTTP tools](docs/en/MCP-Reference.md#optional-http-tools).** Enable each separately on authenticated standalone HTTP with Web and MCP Origin checks enabled. All clients on that instance share the selection. Both inspection tools preserve unread status. Raw MIME may contain attachments even when `get_attachment` is off.
+**[Optional HTTP tools](docs/en/MCP-Reference.md#optional-http-tools).** Enable each separately on authenticated standalone HTTP with Web and MCP Origin checks enabled. Without a client policy, all clients share the selection. Both inspection tools preserve unread status. Raw MIME may contain attachments even when `get_attachment` is off.
+
+Give each HTTP agent its own Bearer token and tool list with `-mcp-clients-file`. This replaces Basic Auth on `/mcp` only. The mailbox stays shared.
 
 Treat email content as untrusted data. `delete_email` previews by default. The client should show the ID and send `dry_run: false` for that same ID only after the user confirms.
 
@@ -178,12 +180,14 @@ Point the client at OwlMail’s Web address and keep its `/api/email` paths. Use
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| MailDev 3.0.1 integration | Moving to native OwlMail 0.15.6 |
+| MailDev 3.0.1 integration | Moving to native OwlMail 0.17.0 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails` returns a paginated object. Use `offset` in place of `skip`. |
 | `GET /api/email/:id` marks read | `GET /api/v1/emails/:id` preserves read state. Mark read with `PATCH /api/v1/emails/:id/read`. |
 | Node.js API or Socket.IO | Run OwlMail separately. Use REST for requests and WebSocket at `/api/v1/ws` for live events. |
-| MCP | Remap tool names and arguments. The [seven release tools](docs/en/MCP-Reference.md) are read-only. |
+| MCP | Remap tool names and parameters. [Seven tools are read-only by default](docs/en/MCP-Reference.md). Four optional HTTP tools include deletion with a preview by default. |
+
+Before enabling automatic relay, [compare sample recipients](docs/en/Relay-Rule-Migration.md) with `owlmail check-relay-rules`. Different decisions exit 1. A relay timeout can precede success. Check the job before retrying. A pending relay can block deletion.
 
 Of [16 MailDev REST compatibility cases](tests/compat/maildev/README.md), 6 matched and 10 differed. Review response fields and relay behavior in the [migration guide](docs/en/Comparison-and-Migration.md#maildev-migration).
 
@@ -201,10 +205,10 @@ Of [16 MailDev REST compatibility cases](tests/compat/maildev/README.md), 6 matc
 
 Choose one method and free ports 1025 and 1080 first. Download a [release binary](https://github.com/soulteary/owlmail/releases), rename it to `owlmail` and run `chmod +x owlmail` on Unix. Start with `./owlmail -mail-directory ./mail`. No Go, Node.js or Bun runtime is required.
 
-Both source options require Go 1.27.5+. To install 0.16.0, add Go’s binary directory to `PATH` and use `owlmail` in place of `./owlmail`. A `go install` build can display `dev`. Verify its module version with `go version -m "$(command -v owlmail)"`.
+Both source options require Go 1.27.5+. To install 0.17.0, add Go’s binary directory to `PATH` and use `owlmail` in place of `./owlmail`. A `go install` build can display `dev`. Verify its module version with `go version -m "$(command -v owlmail)"`.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.16.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
 owlmail -mail-directory ./mail
 ```
 
@@ -242,7 +246,7 @@ Use one writer per mail directory on a trusted development or CI network. Protec
 ## Documentation and feedback
 
 - [Documentation](docs/en/README.md) · [API and OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/en/Sendmail.md) · [Architecture](docs/en/Architecture.md)
-- [0.16.0 release notes](docs/en/Release-0.16.0.md) · [Previous 0.15.6 release](docs/en/Release-0.15.6.md) · [Changelog](CHANGELOG.md)
+- [0.17.0 release notes](docs/en/Release-0.17.0.md) · [Previous 0.16.0 release](docs/en/Release-0.16.0.md) · [Changelog](CHANGELOG.md)
 - [Contributing](.github/CONTRIBUTING.md) · [Report a reproducible issue](https://github.com/soulteary/owlmail/issues) · [Report a security issue privately](.github/SECURITY.md)
 
 ## License and acknowledgments

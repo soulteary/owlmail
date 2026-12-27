@@ -28,9 +28,16 @@ func TestOrchardSignoff(t *testing.T) {
 		Tested     *bool  `json:"target_tested"`
 		Approved   *bool  `json:"release_approved"`
 	}
-	var report struct {
+	type view struct {
+		Visible []string `json:"visible_final"`
+		Hidden  []string `json:"hidden_final"`
+	}
+	type orchardReview struct {
 		status
+		Source   string
+		Pilot    *bool `json:"pilot_approved"`
 		Decision struct {
+			Human      *bool `json:"human_review_performed"`
 			Target     string
 			Signatures []string `json:"human_signatures"`
 		}
@@ -53,14 +60,18 @@ func TestOrchardSignoff(t *testing.T) {
 			}
 		}
 		Participants map[string]struct {
-			Kind, Subject string
-			Matches       bool
-			Policy        mailbox.ClaimPolicy
-			Human         *bool  `json:"human_confirmed"`
-			Original      string `json:"original_address"`
-			Current       string `json:"current_address"`
+			Kind, Subject      string
+			Channel            string `json:"channel_ref"`
+			Route              string `json:"current_route"`
+			Observed, Expected view
+			Matches            bool
+			Policy             mailbox.ClaimPolicy
+			Human              *bool  `json:"human_confirmed"`
+			Original           string `json:"original_address"`
+			Current            string `json:"current_address"`
 		}
 	}
+	var report orchardReview
 	if err := json.Unmarshal(raw, &report); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +93,34 @@ func TestOrchardSignoff(t *testing.T) {
 		!negative(s.DomainWide) || s.Policies == nil || len(s.Policies) != 0 {
 		t.Fatal("unexpected policy scope")
 	}
+	// Compare the redacted joint decision to the archived role/claim model.
+	// No candidate process, private address book or external assertion is needed.
+	jointRaw, err := exec.CommandContext(t.Context(), "python3", "-B", "../../tests/multiuser/rehearsal/run.py").Output()
+	if err != nil {
+		t.Fatalf("offline SIM-01 scope review: %v", err)
+	}
+	var joint struct {
+		Offline struct {
+			Review orchardReview `json:"T02.3"`
+		}
+	}
+	if err := json.Unmarshal(jointRaw, &joint); err != nil {
+		t.Fatal(err)
+	}
+	review := joint.Offline.Review
+	if review.Kind != report.Kind || review.Task != report.Task ||
+		review.Run != report.Run || review.Gate != report.Gate {
+		t.Fatal("scope and identity models refer to different runs")
+	}
+	if review.Source != "offline" || !negative(review.Pilot) || !negative(review.Tested) ||
+		!negative(review.Approved) || !negative(review.Decision.Human) ||
+		review.Decision.Target != report.Decision.Target || review.Decision.Signatures == nil ||
+		len(review.Decision.Signatures) != 0 || review.Scope.Namespace != s.Namespace ||
+		!negative(review.Scope.DomainWide) || review.Scope.Policies == nil || len(review.Scope.Policies) != 0 ||
+		!slices.Equal(review.Scope.Simulated, s.Simulated) || !slices.Equal(review.Scope.Excluded, s.Excluded) ||
+		len(review.Participants) != len(report.Participants) {
+		t.Fatal("scope review exceeds the historical SIM-01 boundary")
+	}
 	p := report.Proxy
 	headers := p.Config.Copy
 	if p.Kind != "mock" || !negative(p.Tested) || p.Namespace != "SIM-Team" || s.Namespace != p.Namespace ||
@@ -98,6 +137,14 @@ func TestOrchardSignoff(t *testing.T) {
 		"SIM-B": {"b@orchard.test", "a@orchard.test"},
 	} {
 		r := report.Participants[subject]
+		observation := review.Participants[subject]
+		route := map[string]string{"SIM-A": "SIM-Route-A2", "SIM-B": "SIM-Route-A"}[subject]
+		if observation.Subject != subject || observation.Route != route || !negative(observation.Human) ||
+			observation.Policy != s.Primary || !observation.Matches || observation.Channel == "" || observation.Channel != r.Channel ||
+			!slices.Equal(observation.Observed.Visible, r.Expected.Visible) ||
+			!slices.Equal(observation.Observed.Hidden, r.Expected.Hidden) {
+			t.Fatalf("scope review disagrees with participant %s", subject)
+		}
 		if r.Kind != "mock" || !negative(r.Human) || !r.Matches || r.Subject != subject ||
 			r.Policy != s.Primary || [2]string{r.Original, r.Current} != pair {
 			t.Fatalf("unexpected participant record for %s", subject)

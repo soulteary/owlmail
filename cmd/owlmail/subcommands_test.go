@@ -17,6 +17,7 @@ func TestSubcommandHelpUsesCommandOutput(t *testing.T) {
 		stdout      bool
 	}{
 		{"doctor", "Usage: owlmail doctor", false},
+		{"check-relay-rules", "Usage: owlmail check-relay-rules", false},
 		{"sendmail", "Usage: owlmail sendmail", true},
 		{"recipient-route", "identity-namespace", false},
 		{"migrate-mailbox", "standalone-to-multiuser", false},

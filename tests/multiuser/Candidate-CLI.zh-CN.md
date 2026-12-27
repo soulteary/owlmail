@@ -1,6 +1,8 @@
 # 使用候选 CLI 复测双用户流程
 
-[English](Candidate-CLI.md) · [身份用例](README.zh-CN.md) · [通知用例](Notifications.zh-CN.md)
+[English](Candidate-CLI.md) · [身份用例](README.zh-CN.md) · [通知用例](Notifications.zh-CN.md) · [受限验收 P05](Acceptance.zh-CN.md)
+
+以下为双策略实验。P04 评审候选须使用不可变镜像引用并添加 `--explicit-only`，只启动 `explicit-history` 服务。第二服务仅执行断网拒绝检查。
 
 [执行器](u3.py) 仅使用独立评审的本地候选镜像，运行镜像中的正常程序 `/app/owlmail`。
 传入构建记录中该程序的 SHA-256。若公开版本拒绝多人启动，测试会失败。
@@ -11,7 +13,7 @@
 
 ## 执行方法
 
-在仓库根目录运行 `python3 -B tests/multiuser/test_u3.py` 可执行[九项离线自测](test_u3.py)。
+在仓库根目录运行 `python3 -B tests/multiuser/test_u3.py` 可执行[离线自测](test_u3.py)。
 这些测试模拟容器引擎，核对镜像身份、重启、计时和清理逻辑，无需启动 Docker。
 
 按[通知指南](Notifications.zh-CN.md)准备固定版本的干净源码目录和依赖。

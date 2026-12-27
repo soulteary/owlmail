@@ -1,6 +1,8 @@
 # 多人候选二进制的浏览器回归
 
-[English](README.md) · [已有 Playwright 套件](../../browser/README.md)
+[English](README.md) · [已有 Playwright 套件](../../browser/README.md) · [受限验收 P05](../Acceptance.zh-CN.md)
+
+P04 评审候选在下方命令中添加 `--explicit-only`。脚本会先绑定 A、B 两人的未来投递路由，再发送测试新信。
 
 在独立测试主机上使用获准启动多人模式的可信候选二进制。普通发布版仍会拒绝多人配置。
 脚本只运行传入的可执行文件，不生成制品或修改启动门禁。

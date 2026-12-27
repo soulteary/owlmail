@@ -23,11 +23,20 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def refusals(binary, gated, root):
+def policy(explicit):
+    return {"claim-policy": "explicit-history" if explicit else "verified-email"}
+
+
+def refusals(binary, gated, root, explicit=False):
     template = root / "template"
-    prepare(template)
+    prepare(template, **policy(explicit))
     reject(gated, template, "normal gate", "multiuser mode is not available yet")
     require(not (template / "control/control.sqlite").exists(), "gated binary initialized an authority")
+    if explicit:
+        reject(binary, template, "unapproved policy", "multiuser review requires claim-policy explicit-history",
+               **policy(False))
+        require(not (template / "control/control.sqlite").exists(), "unapproved policy initialized an authority")
+        print("PASS verified-email refused before control initialization", flush=True)
     no_compat = "cannot enable MCP, REST compatibility or disable-web"
     no_external = "external attachment storage, relay and webhooks are not supported"
     cases = [
@@ -72,8 +81,8 @@ def verify_attachment(client, item, user="a"):
     require(content == ATTACHMENT, "attachment bytes changed")
 
 
-def routes(binary, root):
-    password = prepare(root)
+def routes(binary, root, explicit=False):
+    password = prepare(root, **policy(explicit))
     with running(binary, root, password) as c:
         c.http("GET", "/openapi.json", None, status=401)
         c.http("GET", "/emails", None, status=401)
@@ -83,6 +92,11 @@ def routes(binary, root):
         reference = json.loads((REPO / "openapi/multiuser.json").read_text())
         require(contract == reference and contract["info"]["title"] == "OwlMail multiuser HTTP API",
                 "unexpected OpenAPI JSON")
+        if explicit:
+            require(contract.get("x-owlmail-review-claim-policy") == "explicit-history"
+                    and contract.get("x-owlmail-review-only") is True
+                    and contract.get("x-owlmail-public-startup-gated") is True,
+                    "missing restricted review scope")
         require(c.http("GET", "/openapi.yaml").strip() == (REPO / "openapi/multiuser.yaml").read_bytes().strip(),
                 "unexpected OpenAPI YAML")
         documented = {(method.upper(), path) for path, item in contract["paths"].items()
@@ -107,6 +121,8 @@ def routes(binary, root):
         for method, path in blocked:
             c.http(method, path, absolute=True, status=404)
 
+        if explicit:
+            c.mailbox("b", [])  # Bind before delivery. Pending history stays isolated.
         cursor = c.get("/emails/cursor")["cursor"]
         c.deliver(["a"], "proof", attachment=ATTACHMENT)
         c.deliver(["a", "b"], "shared", run="u3-shared")
@@ -173,12 +189,13 @@ def journal(root, expected):
             "SQLite sidecars still active")
     with closing(control(root)) as db:
         require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "control integrity failed")
-        require(db.execute("SELECT state FROM merge_journal").fetchall() == [(expected,)], "merge journal mismatch")
+        rows = db.execute("SELECT state FROM merge_journal").fetchall()
+        require(rows == ([] if expected is None else [(expected,)]), "merge journal mismatch")
 
 
-def quota_and_recovery(binary, parent):
+def quota_and_recovery(binary, parent, explicit=False):
     root, backup, restored = (parent / name for name in ("live", "snapshot", "restored"))
-    password = prepare(root, **{"multiuser-max-messages": 2, "mail-max-messages": 4})
+    password = prepare(root, **policy(explicit), **{"multiuser-max-messages": 2, "mail-max-messages": 4})
     with running(binary, root, password) as c:
         for user in ("a", "b"):
             c.mailbox(user, [])
@@ -193,11 +210,14 @@ def quota_and_recovery(binary, parent):
         c.deliver(["new"], "history")
         c.deliver(["b"], "over-global", data=451)
         state = c.get("/me/mailbox", alias="new")
-        require(state["delivery_state"] == "bound" and state["history_state"] == "merging"
-                and state["action"] == "retry", "full mailbox did not defer the merge")
+        expected = "retained" if explicit else "merging"
+        require(state["delivery_state"] == "bound" and state["history_state"] == expected,
+                "full mailbox did not respect the claim policy")
+        if not explicit:
+            require(state["action"] == "retry", "missing deferred merge retry")
         c.mailbox("a", ["keep", "release"], alias="new")
         c.mailbox("b", ["unrelated"])
-    journal(root, "pending")
+    journal(root, None if explicit else "pending")
     before = manifest(root)
     require(Path("mail/.owlmail-multiuser") in before and Path("mail/.owlmail-meta") in before
             and Path("control/control.sqlite") in before, "incomplete installation")
@@ -205,10 +225,10 @@ def quota_and_recovery(binary, parent):
     require(before == manifest(backup), "snapshot manifest mismatch")
     shutil.copytree(backup, restored)
     require(before == manifest(restored), "restore manifest mismatch")
-    journal(restored, "pending")
+    journal(restored, None if explicit else "pending")
     with running(binary, restored, password) as c:
-        require(c.get("/me/mailbox", alias="new")["history_state"] == "merging",
-                "restart discarded deferred merge")
+        require(c.get("/me/mailbox", alias="new")["history_state"] == expected,
+                "restart changed the history policy")
         current = c.mailbox("a", ["keep", "release"], alias="new")
         require(all(current[k]["id"] == a[k]["id"] for k in a) and current["keep"]["read"]
                 and not current["release"]["read"], "ownership, IDs or read state lost")
@@ -220,17 +240,29 @@ def quota_and_recovery(binary, parent):
         c.http("GET", "/emails/{id}", "b", id=a["keep"]["id"], status=404)
         c.deliver(["b"], "still-full", data=451)
         c.http("DELETE", "/emails/{id}", id=current["release"]["id"], alias="new")
-        wait_until(lambda: c.get("/me/mailbox", alias="new")["history_state"] == "complete", "merge completion")
-        merged = c.mailbox("a", ["keep", "history"], alias="new")
-        require(merged["keep"]["read"] and not merged["history"]["read"], "merged status mismatch")
-        c.deliver(["new"], "over-personal-again", data=451)
+        if explicit:
+            c.deliver(["new"], "future")
+            current = c.mailbox("a", ["keep", "future"], alias="new")
+            c.deliver(["new"], "over-personal-again", data=451)
+            c.http("DELETE", "/emails/{id}", id=current["future"]["id"], alias="new")
+        else:
+            wait_until(lambda: c.get("/me/mailbox", alias="new")["history_state"] == "complete", "merge completion")
+            merged = c.mailbox("a", ["keep", "history"], alias="new")
+            require(merged["keep"]["read"] and not merged["history"]["read"], "merged status mismatch")
+            c.deliver(["new"], "over-personal-again", data=451)
         c.deliver(["b"], "space-released")
         c.mailbox("b", ["unrelated", "space-released"])
-    journal(restored, "complete")
+    journal(restored, None if explicit else "complete")
     with running(binary, restored, password) as c:
-        final = c.mailbox("a", ["keep", "history"], alias="new")
-        require(final["history"]["id"] == merged["history"]["id"] and final["keep"]["read"],
-                "merge replay changed committed mail")
+        if explicit:
+            final = c.mailbox("a", ["keep"], alias="new")
+            require(c.get("/me/mailbox", alias="new")["history_state"] == "retained"
+                    and final["keep"]["id"] == a["keep"]["id"] and final["keep"]["read"],
+                    "isolated history or committed mail changed")
+        else:
+            final = c.mailbox("a", ["keep", "history"], alias="new")
+            require(final["history"]["id"] == merged["history"]["id"] and final["keep"]["read"],
+                    "merge replay changed committed mail")
         c.mailbox("b", ["unrelated", "space-released"])
     # Exercise loss only on a third copy, preserving the backup and original.
     lost = parent / "missing-authority"
@@ -239,12 +271,13 @@ def quota_and_recovery(binary, parent):
     require(not (lost / "control/control.sqlite").exists() and manifest(lost / "mail") == manifest(root / "mail"),
             "lost control database was recreated or mail changed")
     require(before == manifest(backup) == manifest(root), "original or backup changed after restore")
-    print("PASS personal/global quotas, atomic RCPT group, deferred merge, cold restore, capacity release,"
+    history = "isolated history" if explicit else "deferred merge"
+    print(f"PASS personal/global quotas, atomic RCPT group, {history}, cold restore, capacity release,"
           " completed restart and missing authority refusal", flush=True)
 
 
-def disk_quota(binary, root):
-    password = prepare(root, **{"multiuser-max-disk-mb": 1, "mail-max-disk-mb": 2})
+def disk_quota(binary, root, explicit=False):
+    password = prepare(root, **policy(explicit), **{"multiuser-max-disk-mb": 1, "mail-max-disk-mb": 2})
     with running(binary, root, password) as c:
         c.mailbox("a", [])
         c.mailbox("b", [])
@@ -286,8 +319,8 @@ def age(root, subjects):
     return found
 
 
-def retention(binary, root):
-    password = prepare(root, **{"multiuser-max-pending": 1})
+def retention(binary, root, explicit=False):
+    password = prepare(root, **policy(explicit), **{"multiuser-max-pending": 1})
     with running(binary, root, password) as c:
         c.mailbox("a", [])
         c.deliver(["a"], "personal")
@@ -304,7 +337,12 @@ def retention(binary, root):
     with running(binary, root, password) as c:
         require(not (root / "mail" / (fresh + ".eml")).exists(), "empty mailbox cleanup failed")
         c.deliver(["next"], "replacement")
-        c.mailbox("next", ["replacement"])
+        if explicit:
+            c.mailbox("next", [])
+            c.deliver(["next"], "after-binding")
+            c.mailbox("next", ["after-binding"])
+        else:
+            c.mailbox("next", ["replacement"])
         c.mailbox("a", ["personal"])
     with closing(control(root)) as db:
         rows = db.execute("SELECT retired FROM retention_audit").fetchall()
@@ -318,6 +356,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--gated", type=Path, required=True)
+    parser.add_argument("--explicit-only", action="store_true",
+                        help="require explicit-history and reject verified-email in the review candidate")
     parser.add_argument("--scratch", type=Path, help="existing directory for a private temporary child")
     args = parser.parse_args()
     os.umask(0o077)
@@ -328,11 +368,11 @@ def main():
     print("gated sha256", hashes[1], flush=True)
     with tempfile.TemporaryDirectory(prefix="owlmail-local-", dir=args.scratch) as tmp:
         root = Path(tmp).resolve()
-        refusals(binary, gated, root)
-        routes(binary, root / "contract")
-        quota_and_recovery(binary, root)
-        disk_quota(binary, root / "disk")
-        retention(binary, root / "retention")
+        refusals(binary, gated, root, args.explicit_only)
+        routes(binary, root / "contract", args.explicit_only)
+        quota_and_recovery(binary, root, args.explicit_only)
+        disk_quota(binary, root / "disk", args.explicit_only)
+        retention(binary, root / "retention", args.explicit_only)
     require(hashes == (digest(binary), digest(gated)), "build changed during verification")
     print("PASS local candidate checks with synthetic identity. Release approval is separate.")
 

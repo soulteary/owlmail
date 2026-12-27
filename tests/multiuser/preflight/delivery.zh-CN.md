@@ -10,6 +10,18 @@
 - **原生投递。** Phorge 同一事务写邮件与 `metamta_gorgeoutbox` → worker 转入 taskqueue → `GorgeMailDeliveryWorker` 经 Conduit 准备快照 → `GorgeMailSubmitWorker` 复核收件授权及静默策略 → mailer 记录 `gorge_mail_delivery` 和 `gorge_mail_attempt`，经 SMTP 投递。worker 按递增修订号将结果写回 PHP，独立任务补回写。以 `deliveryID` 关联各段，另核实实际收件副本。见[原生协议](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/docs/modules/mailer.md#L161-L198)。
 - **模板边界。** Phorge [生产配置](https://github.com/soulteary/phorge/blob/e2eab00eb21ee9ff04b66b27ea835673f3e6027b/docker-compose.production.yml#L111-L133)先以 `legacy` 迁移，再由邮件配置任务发布 `native`。核对最终生效的生产者配置。Gorge [演示](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/deploy/compose/demo/docker-compose.demo.yml#L210-L230)使用免认证明文 SMTP，不能沿用到多人环境。[定时触发器](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/docs/modules/scheduler.md#L1-L15)与邮件任务消费分开记录。
 
+## T16.0 · 对照实验与模拟盘点
+
+在仓库根目录执行 `python3 -B tests/multiuser/preflight/inventory_mock.py`。[离线盘点](inventory_mock.py)检查已复核的实验文件，将[换址后的路由](identity.zh-CN.md)和既有模拟账本对齐。查看 `tasks["T16.0"]` 中三份范围不同的记录。
+
+| 字段 | 含义 |
+|---|---|
+| `u2` | 实验使用 `legacy`，由脚本分阶段运行 SQL worker，未验证目标原生账本。 |
+| `simulation` | SIM-01 模拟 `native`、同一主库及唯一 TLS 后端。`explicit-history` 下两条有效路由各收到四封业务通知，不含换址前邀请、To/Cc 对照或第二策略。 |
+| `target` | 实际模式未知（`null`），尚未联调、签认或安排迁移。 |
+
+`conditional_work` 仅供确认缺口后选用。N01 对应迁移和 outbox，N02 对应常驻消费者、租约和 Conduit，N03 对应账本、回写及唯一 TLS 目标，N04 对应告警和切换。若目标只有 `legacy`，登记 `T16.0.native_gap`，补接后更新盘点。若已部署 `native`，核实实际运行证据再安排 T16.1。实验与模拟结果均不自动安排这些工作。
+
 ## T16.1 · SIM-Orchard 单封投递预演
 
 在仓库根目录运行 `python3 -B tests/multiuser/preflight/rehearse.py`。[模拟器](delivery_mock.py)只接受 [SIM-01](mock.json) 和身份步骤确认的两条虚构路由。按 U0 版本的 `native` 语义模拟，不启动上游服务，不建立 HTTP、SMTP 或 TLS 连接，不计入目标部署验收。

@@ -1,0 +1,26 @@
+{
+  "commit": "2f569bb624733afa58758d91e919e7a80231c613",
+  "references": {
+    "default_mode": "standalone",
+    "historical_pins": {
+      "gorge": "e9ca3b7af2cc8914207fc22ffb499f5069d3364c",
+      "herald": "ghcr.io/soulteary/herald:1.9.2@sha256:7ac6cd063bf8634e7ceefb60601d5b0711a10f5328c1fe85b42651347d24787e",
+      "owlmail": "2701dd8c19bf2771d33e14cdb8fc15f62b465beb",
+      "phorge": "e2eab00eb21ee9ff04b66b27ea835673f3e6027b",
+      "stargate": "245bce12ba7044cd646e5d6d853bf74ff7ff967e",
+      "warden": "ghcr.io/soulteary/warden:1.9.3@sha256:5d1e3fa988ac54e7a9dbcfb8a192854ac5e44925708b6ba1dd0b61c0f5925119"
+    },
+    "openapi_paths": 26,
+    "openapi_sha256": "99b1b2c8f23e96ca116671d01fc7c7e069654b6756c9fef7f70baf6ee66fbe2d",
+    "operations": 28,
+    "pending": [
+      "T02",
+      "T16",
+      "T17"
+    ],
+    "prior_review_sha256": "653373c81d4b93b13d9e19a6aa97d934c15dbe896cc5714255708c376ebaad1e",
+    "public_startup_gated": true,
+    "source_version": "0.16.0"
+  },
+  "tag": "v0.16.0"
+}

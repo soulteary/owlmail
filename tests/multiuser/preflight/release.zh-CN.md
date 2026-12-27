@@ -4,6 +4,19 @@
 
 **待环境。** 默认 `standalone`，公开多人门禁关闭。下表只标识 2026-12-26 的本地实验。目标平台、联调候选授权、构建位置、存储、恢复空间、责任人和时间目标均待确认。
 
+## T17.0 · SIM-01 受限构建与存储范围
+
+运行 `python3 -B tests/multiuser/preflight/batch17.py`，查看 `tasks["T17.0"]`。此处沿用原始场景，未操作任何部署卷。下列信息分别留存。
+
+| 对象 | 验收边界 |
+|---|---|
+| `plan` 和 `text_fixtures` | 原模拟设定 Linux arm64、ext4、UID/GID 10001 和二进制交付。两个 SHA-256 仅对应历史文本，不能启动服务 |
+| `tasks.P02` | [构建并核对本地程序](../candidate/build-pair.zh-CN.md)时，独立比对[两轮一致的基线清单](p02.v0.16.0.json)、程序大小、摘要与 Go 元数据。Linux 和 macOS 各有一对 arm64 文件。`local_files_checked` 不证明进程、OCI 镜像或部署验收通过 |
+| `rehearsal` | `SIM-Mail`、`SIM-Control`、`SIM-Vault`、`SIM-Restore` 和 `SIM-NewCopy` 分开登记。模拟停写上限 1,800 秒，RPO 目标 0 秒，RTO 目标 900 秒。基础备份缺 60 秒，保全并核清增量后模拟值为 0 秒和 720 秒，增量未导入 |
+| `target` | 目标存储与时间均未实测。实际运行用户、权限、备份介质、隔离恢复位置、回退和签认仍需逐项核实 |
+
+缺少控制库、缺密钥恢复来源、权限丢失、附件变化和混用检查点五种模拟均须阻断。恢复失败时保留增量、停止入口并独立复核。禁止用单机程序打开多人目录。
+
 ## 已有制品
 
 下表为 [review.json](../review.json) 中 `updated` 的前 12 位，核验必须取完整值。两份快照只在 `internal/config/mode.go` 上不同。Go 1.27.5，arm64，CGO 关闭，无应用测试标签。
@@ -25,9 +38,9 @@
 | 来源与构建 | 完整提交、树、父提交、差异、干净状态、依赖锁文件和基础镜像摘要、工具链、构建参数与固定 UTC 时间、受限构建机及输出位置 |
 | 核验 | 文件名、字节数、SHA-256、内嵌版本与提交。镜像加平台清单摘要、适用的索引摘要、加载后的本地 ID 和镜像内程序摘要。分别记录启动和重启核验结果 |
 
-[发布工作流](../../../.github/workflows/release.yml)构建 Linux、Darwin 各 amd64/arm64 及 Windows amd64 程序，镜像为 Linux amd64/arm64。逐项确认承诺范围。该流程两次取时并直接发布。[Docker 工作流](../../../.github/workflows/docker.yml)在 main 上可能推送，[Build 工作流](../../../.github/workflows/build.yml)在非 PR 下会上传快照。
+[发布工作流](../../../.github/workflows/release.yml)构建 Linux、Darwin 各 amd64/arm64 及 Windows amd64 程序，镜像为 Linux amd64/arm64。逐项确认承诺范围。[分阶段工作流](../../../docs/zh-CN/Releasing.md)固定同一 UTC 构建时间，保留私有归档，验收和发布时分别核对同一摘要。[Docker 工作流](../../../.github/workflows/docker.yml)在 main 上可能推送，[Build 工作流](../../../.github/workflows/build.yml)在非 PR 下会上传快照。
 
-**拟用构建路径，待预演。** 在无发布权限的隔离构建机上，用干净源码、固定依赖及统一的版本、提交、分支和时间，按发布参数本地构建 `./cmd/owlmail`。用完整 [Dockerfile](../../../Dockerfile) 输出私有 OCI 归档。对照与获准候选分开存放。禁止创建发布标签、触发工作流、推送或上传。核验完整摘要后封存，重建漂移须复验。T02、T16 签认后再冻结正式候选，另行评审放行。
+**创建标签前的隔离预演。** 在无发布权限的隔离构建机上，用干净源码、固定依赖及统一的版本、提交、分支和时间，按发布参数本地构建 `./cmd/owlmail`。用完整 [Dockerfile](../../../Dockerfile) 输出私有 OCI 归档。对照与获准候选分开存放。禁止创建发布标签、触发工作流、推送或上传。核验完整摘要后封存，重建漂移须复验。T02、T16 签认后再冻结正式候选，另行评审放行。
 
 ## 存储负责人和独立复核人填写
 

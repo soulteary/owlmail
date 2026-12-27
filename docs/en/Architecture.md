@@ -17,7 +17,7 @@ flowchart TD
     A[Application under test] -->|SMTP| B[Mail server]
     B --> C[Transactional mailbox]
     C --> D[Web and native API]
-    C --> E[Read-only MCP]
+    C --> E[MCP with per-client HTTP permissions]
     C --> F[Webhook and relay workers]
 ```
 
@@ -31,7 +31,7 @@ flowchart TD
 | `internal/attachmentstore` | Local and optional S3-compatible attachment storage and readiness |
 | `internal/api` | Web UI, native and compatibility HTTP routes, WebSocket, and metrics |
 | `internal/relay` | Shared durable Relay tasks, retries, history, source leases, and recovery |
-| `internal/mcpserver` | Bounded read-only MCP tools, resources, prompts, dual-era HTTP routing, and stdio transport |
+| `internal/mcpserver` | Read-only defaults, optional HTTP actions, per-client tool permissions, resources, prompts, dual-era HTTP routing, and stdio transport |
 | `internal/webhook` | Filtered delivery, local outbox, optional Redis Streams, retry, and drain |
 | `internal/outgoing` | Streaming outbound SMTP transport and TLS policy |
 | `internal/sendmail` | Sendmail-compatible SMTP client subcommand |

@@ -4,6 +4,8 @@
 
 **The simulation passes. The target deployment remains unsigned.** The rehearsal covers `SIM-A` and `SIM-B` in `SIM-Team` under `explicit-history`. Coverage is limited to three sample addresses in the fictional `orchard.test` domain. The `verified-email` comparison uses separate fictional evidence of continuous ownership and is excluded from this scope.
 
+The [joint rehearsal](../rehearsal/README.md) links four role records to the current [scope](../rehearsal/scope.md). `TestOrchardSignoff` checks both the original model and the joint offline result.
+
 | Sample address | After first verification | Between the two offline changes | After reassignment |
 |---|---|---|---|
 | `a@orchard.test` | A | Blocked. B still has a conflict after verification | Future mail to B, revision 4 |

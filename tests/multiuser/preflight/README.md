@@ -1,6 +1,6 @@
 # Multiuser preparation and offline simulation
 
-[简体中文](README.zh-CN.md) · [T02.0 identity](identity.md) · [T16.0 delivery](delivery.md) · [T17.0 recovery](release.md)
+[简体中文](README.zh-CN.md) · [T02.0 identity](identity.md) · [T16.0 delivery](delivery.md) · [T17.0 recovery](release.md) · [Joint SIM-01 rehearsal](../rehearsal/README.md)
 
 **Start with the fictional SIM-Orchard environment.** From the OwlMail repository root, run the following with the Python 3.9+ standard library. No network, services, containers, accounts or existing mail are required.
 
@@ -18,6 +18,25 @@ The [demo](demo.py) reads only [SIM-01](mock.json) and takes no arguments. The [
 | Change one assumption per run | `blocked_controls` | Reject shared verification, recycled IDs, legacy-only delivery, manual consumption, absent ledger, split databases, external fallback, publishing builds and recovery over the source |
 
 The model serializes state in memory and checks its digest. Deployment tests must still establish login, proxy behavior, address conflict responses, scheduling, leases, SMTP, ICS and storage performance. Mock artifact hashes come from test strings. RPO 0 seconds and RTO 900 seconds are fictional objectives. CI uses only fixtures and sample inputs.
+
+## Batch 17 inventory
+
+From a complete source tree, run the following with Python 3.9+, SQLite and POSIX permissions. The first command checks identity and delivery. The second joins all five preparation tasks and replays recovery in disposable directories. Both use the fixed SIM-01 data.
+
+```sh
+python3 -B tests/multiuser/preflight/inventory_mock.py
+python3 -B tests/multiuser/preflight/batch17.py
+```
+
+| `tasks` | How to read the result |
+|---|---|
+| P01 | The [historical rehearsal and restricted target index](evidence.md) have separate checks. All three historical decisions remain `not_signed` |
+| P02 | Expect `not_supplied` unless you follow the [pair build guide](../candidate/build-pair.md) and pass `--pair`. Verification reads four local executables without running them |
+| T02.0 | The [identity inventory](identity.md) assigns two copies each to A and B. Three stay isolated. Separate verification channels are a simulation assumption |
+| T16.0 | The [delivery inventory](delivery.md) distinguishes the `legacy` U2 lab, simulated `native` delivery and the unknown target mode. N01–N04 apply only to confirmed gaps |
+| T17.0 | The [storage plan](release.md) records simulated downtime, recovery objectives, checkpoints and rollback. Historical text fixtures and local P02 files stay separate. No target release candidate is frozen |
+
+Success means the mock checks completed. Public startup stays gated. The report carries no target credentials, authorization or human signatures.
 
 ## Joint rehearsal for T02.1, T16.1 and T17.1
 
@@ -75,7 +94,7 @@ go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchard
 - **T16.2** starts two fresh stores after reassignment. Each policy gets three calendar events, four notifications and four ICS files before first login and the same after. First login shows 0/0 for `explicit-history` and 2/2 for the comparison policy `verified-email`. Add a separate To/Cc control, then let A read and delete their shared copy and clear their control. Final counts are 1/3 and 3/5, with four extra isolated copies under the first policy. Python checks MIME, ICS, ZIP and read-only reopen. Go exercises visibility and independent copies through personal APIs using temporary stores.
 - **T16.3–4** replay twelve SQLite fault timelines. The simulated lease, backoff, stale submission and observation windows are 15, 30, 120 and 180 seconds. Two of three `unknown` outcomes have a copy and one has confirmed non-receipt. Preserve all three states. Any new delivery needs separate approval and a linked new ID. An extra unresolved control must stay isolated and block approval. Pause production before switching future mail to `legacy`. The original native consumer and ledger retain four in-flight items.
 - **T17.2–3** verify two text fixtures without building products. Restore 26 files after stopping mock writers. Compare seven original owners, route revisions and the delivery checkpoint across a restart and separate rollback copy. The base snapshot leaves a 60-second gap. Preserving and reconciling one extra message and attempt offline gives a simulated RPO of 0 seconds and RTO of 720 seconds. The delta stays offline. No target storage was measured.
-- **T17.4–5** read VERSION, the multiuser OpenAPI contract, historical review and integration pins. Expect `tasks["T17.5"].decision` to be `keep_public_gate_closed`. Mismatched evidence exits nonzero. There are no target inputs, scheduler connections, signatures, pilot approvals or releases.
+- **T17.4–5** use the [pinned v0.16.0 references](sim-01.v0.16.0.json) to replay the historical decision `keep_public_gate_closed`. Separate tests check today's source and public gate. The rehearsal has no target inputs, scheduler connections, signatures, pilot approvals or releases.
 
 ## Record a target environment
 

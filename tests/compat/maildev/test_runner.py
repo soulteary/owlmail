@@ -3,6 +3,8 @@ import contextlib
 from copy import deepcopy
 from io import StringIO
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
@@ -37,6 +39,56 @@ class ComparisonTests(unittest.TestCase):
         rule["MailDev"] = []
         self.assertFalse(self.verified())
         self.assertEqual(rule["status"], "new_difference")
+
+    def test_missing_or_changed_relay_controls_fail(self):
+        for key in ("retry", run.RELAY, run.OVERRIDE):
+            self.actual = deepcopy(self.expected)
+            del self.actual["facade_controls"][key]
+            self.assertFalse(self.verified())
+        self.actual = deepcopy(self.expected)
+        self.actual["facade_controls"][run.RELAY]["delete_http"][1] = 200
+        self.assertFalse(self.verified())
+        del self.actual["facade_controls"]
+        self.assertFalse(self.verified())
+
+    def test_job_link_must_identify_the_same_job(self):
+        headers = {"Location": "/api/v1/relay-jobs/x", "X-OwlMail-Relay-Job-ID": "x"}
+        self.assertEqual(run.check_job_link(headers), headers["Location"])
+        for value in ("", "y", None):
+            headers["X-OwlMail-Relay-Job-ID"] = value
+            with self.assertRaises(AssertionError):
+                run.check_job_link(headers)
+
+    def test_owlmail_version_and_source_are_both_checked(self):
+        info = {"version": run.PINS["OwlMail"]["version"], "commit": run.source_id()}
+        server = SimpleNamespace(product="OwlMail", request=lambda *args: (200, None, info))
+        run.version(server)
+        for key in ("version", "commit"):
+            good = info[key]
+            info[key] = "unknown"
+            with self.assertRaises(AssertionError):
+                run.version(server)
+            info[key] = good
+
+    def test_local_source_excludes_the_comparison_itself(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            inputs = ["go.mod", "go.sum", "VERSION", "cmd/owlmail/main.go", "internal/api/api.go",
+                      "web/assets.go", "web/app.js", "openapi/embed.go", "openapi/openapi.yaml",
+                      "openapi/openapi.json", "openapi/multiuser.json", "openapi/multiuser.yaml"]
+            for name in inputs:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(b"a")
+            baseline = run.source_id(root)
+            for name in ("tests/compat/maildev/expected.json", "docs/comparison-baselines.json",
+                         "internal/api/api_test.go"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(b"b")
+            self.assertEqual(run.source_id(root), baseline)
+            for name in inputs:
+                (root / name).write_bytes(b"c")
+                self.assertNotEqual(run.source_id(root), baseline, name)
+                (root / name).write_bytes(b"a")
 
     def test_partial_run_keeps_completed_routes_only(self):
         rows = {name: {key: {} for key in run.ROUTES} for name in ("MailDev", "OwlMail")}

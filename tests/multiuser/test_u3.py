@@ -2,7 +2,9 @@
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+import json
 import subprocess
+import tempfile
 import sys
 import unittest
 from unittest.mock import Mock, call, patch
@@ -74,6 +76,85 @@ class BackendTests(unittest.TestCase):
         self.assertNotIn("up", [c.args[0] for c in self.lab.compose.call_args_list])
 
 
+class RestrictedTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        (folder / "state").mkdir()
+        (folder / "config").mkdir()
+        (folder / "gorge").mkdir()
+        (folder / "config/smtp-cert.pem").write_text("fixture")
+        self.routes = folder / "state/routes.yml"
+        self.routes.write_text(json.dumps({"http": {
+            "services": {"verified": {}, "explicit": {}},
+            "routers": {"verified-x": {"service": "verified"}, "explicit-x": {"service": "explicit"}},
+        }}))
+        with patch.object(u3.NotificationLab, "__init__", return_value=None) as constructor, patch.object(u3, "run"):
+            self.lab = u3.CandidateLab(folder, IMAGE, "mock", image_id=IMAGE, explicit_only=True)
+        self.overlays = constructor.call_args.args[1]
+        self.lab.env = {"CANDIDATE_IMAGE": IMAGE}
+        self.lab.lab = folder
+        self.lab.compose = Mock()
+        self.lab.reports = {}
+
+    def test_only_explicit_is_routed_and_inspected(self):
+        self.assertEqual(self.overlays[-1].name, "compose.explicit.yaml")
+        http = json.loads(self.routes.read_text())["http"]
+        self.assertEqual(list(http["services"]), ["explicit"])
+        self.assertEqual(list(http["routers"]), ["explicit-x"])
+        self.assertEqual(self.lab.backends, ("hello",))
+        self.assertEqual(self.lab.policies, ("explicit",))
+        for script in ("notifications.cjs", "identity.cjs"):
+            source = self.lab.browser_source(script)
+            self.assertLess(source.index('policies.splice(0, policies.length, ...["explicit"]);'),
+                            source.index("runMatrix(matrix);"))
+        self.lab.project = "mock"
+        self.lab.compose.return_value = b""
+        with redirect_stdout(StringIO()):
+            self.lab.check_stopped()
+        self.assertEqual(json.loads(self.lab.compose.call_args.kwargs["data"])["policies"], ["explicit"])
+
+    def test_requires_specific_refusal_before_any_positive_service(self):
+        self.lab.stage_delivery = Mock()
+        self.lab.start = Mock()
+        self.lab.deliver = Mock()
+        self.lab.check = Mock()
+        fail = subprocess.CalledProcessError(1, ["fixture"], stderr=b"multiuser review requires claim-policy explicit-history")
+        self.lab.compose.side_effect = [fail, b""]
+        with redirect_stdout(StringIO()):
+            self.lab.exercise_cli("mock", "u1")
+        self.lab.start.assert_called_once_with(("traefik", "stargate", "mailpit", "hello"))
+        self.lab.check.assert_called_once()
+        self.assertIn("verified", self.lab.compose.call_args_list[0].args)
+        self.assertIn("test ! -e /verified/control/control.sqlite", self.lab.compose.call_args_list[1].args)
+        for outcome in (b"", subprocess.CalledProcessError(1, ["fixture"], stderr=PRIVATE.encode())):
+            self.lab.compose.side_effect = [outcome]
+            self.lab.start.reset_mock()
+            with self.assertRaises(RuntimeError) as error:
+                self.lab.exercise_cli("mock", "u1")
+            self.assertNotIn(PRIVATE, str(error.exception))
+            self.lab.start.assert_not_called()
+
+    def test_notification_matrix_never_selects_verified(self):
+        self.lab.configure = Mock()
+        self.lab.control = Mock()
+        self.lab.notify = Mock()
+        self.lab.compose.return_value = b"uncertain 502"
+        (self.lab.lab / "gorge/gorge.json").write_text('{"serviceToken":"synthetic"}')
+        with redirect_stdout(StringIO()):
+            self.lab.after_login("post", "finish")
+        self.lab.notify.assert_called_once_with("post", "explicit")
+        self.assertEqual([row.args[0] for row in self.lab.configure.call_args_list], ["explicit"] * 4)
+        self.assertEqual([row.args[0] for row in self.lab.control.call_args_list], ["explicit"] * 4)
+
+    def test_one_running_image_is_required_even_on_restart(self):
+        self.lab.compose.side_effect = [b"", CONTAINERS[0].encode()]
+        with patch.object(u3, "run", side_effect=[IMAGE.encode(), LIVE]):
+            self.lab.start(self.lab.backends)
+        self.lab.compose.assert_called_with("ps", "--quiet", "hello")
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
@@ -126,6 +207,18 @@ class RunnerTests(unittest.TestCase):
         self.now += 30
         if self.failure == "project":
             raise subprocess.TimeoutExpired(["docker", PRIVATE], 30, output=PRIVATE.encode())
+
+    def test_restricted_job_refuses_mutable_images_and_propagates_scope(self):
+        sys.argv.append("--explicit-only")
+        with self.assertRaises(SystemExit) as exc:
+            u3.cli()
+        self.assertEqual(exc.exception.code, 2)
+        self.factory.assert_not_called()
+        sys.argv[sys.argv.index(TAG)] = "example.test/review@" + IMAGE
+        u3.cli()
+        self.assertEqual(self.events, ["u2", "project", "images", "u1", "project", "images"])
+        for invocation in self.factory.call_args_list:
+            self.assertTrue(invocation.kwargs["explicit_only"])
 
     def test_mismatched_binary_digest_stops_before_project_setup(self):
         sys.argv[-1] = "d" * 64

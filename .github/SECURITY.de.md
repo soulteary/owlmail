@@ -10,7 +10,8 @@ Wir bieten derzeit Sicherheitsupdates für die folgenden Versionen:
 
 | Version | Unterstützt |
 |---------|-------------|
-| 0.16.x | Ab Veröffentlichung |
+| 0.17.x | ✅ Ja |
+| 0.16.x | ✅ Ja |
 | 0.15.x | ✅ Ja |
 | 0.14.x (Alpha) | Preview; multiuser gate CLOSED |
 | 0.13.x | ✅ Ja |

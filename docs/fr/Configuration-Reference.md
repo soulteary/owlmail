@@ -2,7 +2,7 @@
 
 [Démarrage rapide](../../README.fr.md) · [English](../en/Configuration-Reference.md) · [简体中文](../zh-CN/Configuration-Reference.md)
 
-Cette référence décrit le mode autonome d’[OwlMail 0.16.0](../en/Release-0.16.0.md). Des tableaux distincts présentent les outils MCP facultatifs et les options expérimentales. Dans la colonne « Par défaut », `-` indique une valeur non définie.
+Cette référence décrit le mode autonome d’[OwlMail 0.17.0](../en/Release-0.17.0.md). Des tableaux distincts présentent les outils MCP facultatifs et les options expérimentales. Dans la colonne « Par défaut », `-` indique une valeur non définie.
 
 ## Ordre de priorité
 
@@ -116,7 +116,8 @@ En mode `standalone`, seuls les clients HTTP peuvent utiliser ces quatre outils 
 
 | Option | Variable d’environnement | Par défaut | Description |
 |---|---|---|---|
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Facultatif en 0.16.0. Sur HTTP authentifié, indiquez les noms des outils à activer, séparés par des virgules. `get_attachment` et `check_email` sont en lecture seule. `mark_email_read` et `delete_email` modifient la boîte. |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Facultatif en 0.17.0. Sur HTTP authentifié, indiquez les noms des outils à activer, séparés par des virgules. `get_attachment` et `check_email` sont en lecture seule. `mark_email_read` et `delete_email` modifient la boîte. |
+| `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | Utilisez `mcp-clients-file` pour attribuer à chaque agent HTTP un jeton Bearer et une liste d’outils. Seul `/mcp` passe de Basic à Bearer. La boîte reste partagée. |
 
 Gardez les contrôles d’origine Web et MCP actifs. Tous les clients authentifiés de l’instance partagent la sélection. Voir la [référence MCP](../en/MCP-Reference.md#optional-http-tools).
 

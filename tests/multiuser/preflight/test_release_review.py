@@ -8,6 +8,25 @@ import rehearse
 import release_review as review
 import restore_mock
 import signoff
+from dispatch import require
+
+
+def current_references(root):
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    schema = check.read(root / "openapi/multiuser.json")
+    prior = check.read(root / "tests/multiuser/review.json")
+    pins = check.read(root / "examples/multiuser/u0/versions.json")
+    paths = schema["paths"]
+    operations = sum(len(group) for group in paths.values())
+    require(version and version == schema["info"]["version"] and schema["x-owlmail-public-startup-gated"] is True
+            and (len(paths), operations) == (26, 28), "Public contract changed")
+    require(prior["decision"] == "keep_public_gate_closed" and prior["default_mode"] == "standalone"
+            and prior["pending"] == ["T02", "T16", "T17"], "Review scope changed")
+    require(pins["gorge"] == "e9ca3b7af2cc8914207fc22ffb499f5069d3364c"
+            and pins["phorge"] == "e2eab00eb21ee9ff04b66b27ea835673f3e6027b", "Recheck delivery versions")
+    return dict(source_version=version, default_mode=prior["default_mode"], pending=prior["pending"],
+                public_startup_gated=True, openapi_paths=len(paths), operations=operations,
+                historical_pins=pins, prior_review_sha256=review.digest(prior), openapi_sha256=review.digest(schema))
 
 
 class ReleaseReview(unittest.TestCase):
@@ -70,6 +89,18 @@ class ReleaseReview(unittest.TestCase):
                     (["restore", "timing", "rto_seconds"], 901),
                     (["restore", "timing_measured"], True))
 
+    def test_current_public_contract(self):
+        current = current_references(self.root)
+        if current["source_version"] == "0.16.0":
+            self.assertEqual(current, review.references(self.root))
+
+    def test_historical_projection_is_pinned(self):
+        snapshot = check.read(check.HERE / "sim-01.v0.16.0.json")
+        for field in ("commit", "references"):
+            with self.subTest(field=field), patch.object(check, "read", return_value=dict(snapshot, **{field: None})):
+                with self.assertRaises(ValueError):
+                    review.references(self.root)
+
     def test_contract_drift(self):
         original = check.read
         for filename, key, value in [("review.json", "pending", []), ("versions.json", "gorge", "changed"),
@@ -79,5 +110,7 @@ class ReleaseReview(unittest.TestCase):
                 if path.name == filename:
                     doc[key] = value
                 return doc
-            with self.subTest(filename=filename), patch.object(check, "read", changed), self.assertRaises(ValueError):
-                review.references(self.root)
+            with self.subTest(filename=filename), patch.object(check, "read", changed):
+                with self.assertRaises(ValueError):
+                    current_references(self.root)
+                self.assertTrue(review.references(self.root)["public_startup_gated"])

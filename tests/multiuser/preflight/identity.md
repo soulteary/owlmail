@@ -10,6 +10,20 @@
 - The [U0 overlay](../../../examples/multiuser/u0/compose.yaml) requires explicit IDs. The [generator](../../../examples/multiuser/u0/prepare.py) sets the proxy allowlist and creates two synthetic users. The [U1 browser](../browser.cjs) uses separate sessions with one shared Mailpit inbox. Independent human control remains unproven.
 - The [seven-message U1 matrix](../README.md) covers both policies, rotation and reassignment. The [candidate run](../Candidate-CLI.md) also restarted the processes. [Omitting a claim](../u1.py) tests only downstream behavior. The live evidence source, expiry and network boundary still require target checks.
 
+## T02.0 · Repeat the SIM-01 inventory
+
+Run `python3 -B tests/multiuser/preflight/inventory_mock.py` from the repository root. The [offline inventory](inventory_mock.py) reads the fixed fixture, checks the six reviewed U0–U2 source files and joins [participant records](signoff.md) to the [business delivery routes](delivery.md). Run it without arguments. Changes to the lab inputs require another review. The command never reads deployment records or contacts a service.
+
+In `tasks["T02.0"]`, match each verification channel to its own subject. Two separate fictional channels are an assumption. The original U1 lab shared Mailpit. The inventory uses route aliases and omits email addresses.
+
+| Route | Original use | After reassignment |
+|---|---|---|
+| `SIM-Route-A` | A | B receives future mail only, revision 4 |
+| `SIM-Route-A2` | Replacement for A | A receives future mail, revision 2 |
+| `SIM-Route-B` | B | Blocked, revision 3, no future recipient |
+
+Under `explicit-history`, A and B each keep two copies and three earlier copies remain isolated. The comparison policy grants no target rights. `target.status` stays `not_signed` with empty `approved_policies` and `human_signatures`. The restricted inventory below still needs independent human evidence.
+
 ## Target inventory
 
 Link restricted records to an environment and run. Publish only role codes, versions, conclusions and evidence references. Keep identities, addresses, raw headers, codes, credentials and messages private.

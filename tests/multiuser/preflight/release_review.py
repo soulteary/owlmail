@@ -17,22 +17,15 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+# Canonical JSON of the source projection, including its signed tag's commit.
+# Later VERSION, OpenAPI and lab pin changes must not rewrite the SIM-01 record.
+HISTORICAL_SHA256 = "57615b0c006ebb2ec91d1f58d7f91b00c75c7c92f28d17ba447421c882cca82c"
+
+
 def references(root):
-    version = (root / "VERSION").read_text(encoding="utf-8").strip()
-    schema = check.read(root / "openapi/multiuser.json")
-    prior = check.read(root / "tests/multiuser/review.json")
-    pins = check.read(root / "examples/multiuser/u0/versions.json")
-    paths = schema["paths"]
-    operations = sum(len(group) for group in paths.values())
-    require(version and version == schema["info"]["version"] and schema["x-owlmail-public-startup-gated"] is True
-            and (len(paths), operations) == (26, 28), "Public contract changed")
-    require(prior["decision"] == "keep_public_gate_closed" and prior["default_mode"] == "standalone"
-            and prior["pending"] == ["T02", "T16", "T17"], "Review scope changed")
-    require(pins["gorge"] == "e9ca3b7af2cc8914207fc22ffb499f5069d3364c"
-            and pins["phorge"] == "e2eab00eb21ee9ff04b66b27ea835673f3e6027b", "Recheck delivery versions")
-    return dict(source_version=version, default_mode=prior["default_mode"], pending=prior["pending"],
-                public_startup_gated=True, openapi_paths=len(paths), operations=operations,
-                historical_pins=pins, prior_review_sha256=digest(prior), openapi_sha256=digest(schema))
+    snapshot = check.read(root / "tests/multiuser/preflight/sim-01.v0.16.0.json")
+    require(digest(snapshot) == HISTORICAL_SHA256, "SIM-01 source references changed")
+    return snapshot["references"]
 
 
 def freeze(data, artifacts):

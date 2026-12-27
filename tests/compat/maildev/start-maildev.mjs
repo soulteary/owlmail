@@ -13,6 +13,7 @@ const app = new MailDev({
   outgoingHost: "127.0.0.1", outgoingPort: Number(relayPort),
   autoRelay: Boolean(rules), autoRelayRules: rules,
   silent: true,
+  mcp: process.env.TEST_MAILDEV_MCP === "1",
 });
 const { smtp, api } = await app.start();
 process.once("SIGTERM", async () => {

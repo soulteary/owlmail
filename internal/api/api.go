@@ -183,13 +183,17 @@ func (api *API) SetMetricsEnabled(enabled bool) {
 }
 
 // SetMCPHandler enables the optional MCP endpoint using the same listener,
-// HTTPS configuration, base pathname, and Basic Auth middleware as the Web API.
+// HTTPS configuration and base pathname as the Web API. Basic Auth applies
+// unless an explicit MCP client policy authenticates every request itself.
 func (api *API) SetMCPHandler(handler http.Handler) error {
 	if api.multiuser != nil || api.mailServer.RequiresOwnership() {
 		return fmt.Errorf("MCP is unavailable in multiuser mode")
 	}
 	if handler == nil {
 		return fmt.Errorf("MCP handler cannot be nil")
+	}
+	if usesMCPClientAuth(handler) && (api.authUser == "" || api.authPassword == "") {
+		return fmt.Errorf("MCP client policies require Web Basic Auth on other routes")
 	}
 	api.mcpHandler = handler
 	api.setupRoutes()
@@ -220,6 +224,14 @@ func (api *API) setupRoutes() {
 	// of the captured mailbox, so the unauthenticated default is exactly the
 	// deployment that needs it.
 	app.Use(api.webOriginGuard())
+
+	// A client policy replaces Web Basic Auth ONLY on the actual MCP route.
+	// Register its terminal handler here instead of skipping authentication
+	// globally based on a request path. The MCP service checks its token on every call.
+	clientAuth := usesMCPClientAuth(api.mcpHandler)
+	if clientAuth {
+		app.All(api.route("/mcp"), api.mcpOriginGuard(), mcpHTTPHandler(api.mcpHandler))
+	}
 
 	// HTTP Basic Auth middleware if configured
 	if authEnabled {
@@ -291,7 +303,7 @@ func (api *API) setupRoutes() {
 	if api.metricsEnabled {
 		app.Get(api.route("/metrics"), api.prometheusMetrics)
 	}
-	if api.mcpHandler != nil {
+	if api.mcpHandler != nil && !clientAuth {
 		// The origin guard is deliberately independent of Basic Auth: an
 		// unauthenticated MCP endpoint is exactly the one a browser can reach.
 		app.All(api.route("/mcp"), api.mcpOriginGuard(), mcpHTTPHandler(api.mcpHandler))

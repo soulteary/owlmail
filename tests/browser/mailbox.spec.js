@@ -1,15 +1,29 @@
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
+const { once } = require('node:events');
 const { readFileSync } = require('node:fs');
+const http = require('node:http');
 const { resolve } = require('node:path');
 const readmeLocales = require('../docs/readme-locales');
+
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const longPreviewHits = [];
+const longPreviewTracker = http.createServer((req, res) => {
+    longPreviewHits.push(req.url);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+    res.end(pixel);
+});
+let longPixelURL;
 
 test.beforeAll(async ({ request, baseURL }) => {
     // A retried worker shares the server, so replace the previous fixture.
     const cleared = await request.delete(new URL('api/v1/emails', baseURL).href);
     expect(cleared.ok()).toBe(true);
+    longPreviewHits.length = 0;
+    await once(longPreviewTracker.listen(0, '127.0.0.1'), 'listening');
+    longPixelURL = `http://127.0.0.1:${longPreviewTracker.address().port}/pixel`;
     execFileSync('python3', ['-c', `
-import smtplib
+import smtplib, sys
 import base64
 from email.message import EmailMessage
 m = EmailMessage()
@@ -18,16 +32,18 @@ m['To'] = 'reader@example.test'
 m['Subject'] = 'Browser regression fixture'
 m['Reply-To'] = 'Support <replies@example.test>, Backup <backup@example.test>'
 m.set_content('Plain-text fallback')
-m.add_alternative('<html><body><h1>Long email</h1><img alt="Inline logo" src="cid:logo&commat;example.test"><a href="cid:logo@example.test">Download logo</a><img src="https://tracking.invalid/pixel">' + ''.join('<p>Row %d</p>' % i for i in range(100)) + '<script>document.body.dataset.executed="yes"</script></body></html>', subtype='html')
+m.add_alternative('<html><body><h1>Long email</h1><img alt="Inline logo" src="cid:logo&commat;example.test"><a href="cid:logo@example.test">Download logo</a><img alt="Remote pixel" src="' + sys.argv[1] + '">' + ''.join('<p>Row %d</p>' % i for i in range(100)) + '<script>document.body.dataset.executed="yes"</script></body></html>', subtype='html')
 m.get_payload()[-1].add_related(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='), maintype='image', subtype='png', cid='<logo@example.test>', filename='logo.png')
 with smtplib.SMTP('127.0.0.1', 21025) as s:
     s.send_message(m)
-`]);
+`, longPixelURL]);
+});
+
+test.afterAll(async () => {
+    if (longPreviewTracker.listening) await new Promise(resolve => longPreviewTracker.close(resolve));
 });
 
 test('sandboxed long HTML preview supports scrolling, widths and persisted preferences', async ({ page }) => {
-    const remoteRequests = [];
-    page.on('request', request => { if (request.url().includes('tracking.invalid')) remoteRequests.push(request.url()); });
     await page.goto('./');
     await expect(page.locator('body')).toHaveClass('dark-theme');
     await page.locator('.email-item').filter({ hasText: 'Browser regression fixture' }).click();
@@ -41,6 +57,14 @@ test('sandboxed long HTML preview supports scrolling, widths and persisted prefe
     const inlineLogo = preview.locator('img[alt="Inline logo"]');
     await expect(inlineLogo).toHaveAttribute('src', /^http:\/\/127\.0\.0\.1:21080\/preview\/api\/v1\/emails\/[^/]+\/attachments\//);
     await expect.poll(() => inlineLogo.evaluate(node => node.complete && node.naturalWidth)).toBe(1);
+    const remotePixel = preview.getByAltText('Remote pixel');
+    const expectBlockedPixel = async () => {
+        // Chromium can report a request event even when CSP stops it before transmission.
+        await expect(remotePixel).toHaveAttribute('src', longPixelURL);
+        await expect.poll(() => remotePixel.evaluate(node => node.complete && node.naturalWidth === 0)).toBe(true);
+        expect(longPreviewHits).toEqual([]);
+    };
+    await expectBlockedPixel();
     const attachmentLink = preview.getByText('Download logo');
     await expect(attachmentLink).toHaveAttribute('href', await inlineLogo.getAttribute('src'));
     await expect(preview.locator('body')).not.toHaveAttribute('data-executed', 'yes');
@@ -58,15 +82,18 @@ test('sandboxed long HTML preview supports scrolling, widths and persisted prefe
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('body')).toHaveClass('light-theme');
     await expect.poll(() => page.locator('#emailViewportFrame').evaluate(node => node.getBoundingClientRect().width)).toBe(375);
-    expect(remoteRequests).toEqual([]);
+    await expectBlockedPixel();
+
+    // Prove that this same tracker is reachable after explicit consent.
+    await page.getByRole('button', { name: 'Load remote content', exact: true }).click();
+    await expect.poll(() => longPreviewHits).toContain('/pixel');
+    await expect.poll(() => remotePixel.evaluate(node => node.naturalWidth)).toBe(1);
 });
 
 test('direct HTML view blocks remote resources while the preview keeps explicit opt-in', async ({ page, request, baseURL }) => {
-    const http = require('node:http');
     const remoteHits = [];
     let destinationReferrer;
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>download fixture</text></svg>';
-    const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
     const tracker = http.createServer((req, res) => {
         remoteHits.push(req.url);
         if (req.url === '/destination') {
@@ -78,7 +105,7 @@ test('direct HTML view blocks remote resources while the preview keeps explicit 
         res.writeHead(200, { 'Content-Type': req.url === '/mail.css' ? 'text/css' : 'image/png' });
         res.end(req.url === '/mail.css' ? 'h1 { color: blue; }' : pixel);
     });
-    await new Promise(resolve => tracker.listen(0, '127.0.0.1', resolve));
+    await once(tracker.listen(0, '127.0.0.1'), 'listening');
     let email;
     try {
         const remote = `http://127.0.0.1:${tracker.address().port}`;

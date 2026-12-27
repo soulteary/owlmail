@@ -1,6 +1,6 @@
 # OwlMail
 
-OwlMail은 SMTP 메일을 로컬에서 수신합니다. 브라우저로 내용을 미리 보고 CI나 코딩 에이전트를 통해 메일이 제대로 도착했는지 확인할 수 있습니다.
+OwlMail은 개발자, CI, AI 에이전트를 위한 자체 호스팅 이메일 테스트 및 전송 검증 플랫폼입니다.
 
 [![Go Test Coverage](.github/coverage.svg)](.github/go-test-report.md) [![Go Report Card](.github/goreportcard.svg)](.github/goreportcard-report.md) [![Release](https://img.shields.io/github/v/release/soulteary/owlmail)](https://github.com/soulteary/owlmail/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 컨테이너가 시작되면 메일을 보내기 전에 `/readyz`가 `HTTP 200`을 반환하는지 확인하세요.
@@ -79,11 +79,11 @@ Linux amd64 또는 arm64에서 Docker로 직접 호스팅하거나 웹 UI가 내
 
 | 빌드 또는 모드 | 사용 가능한 기능 |
 |---|---|
-| [0.16.0](docs/en/Release-0.16.0.md) | 빠른 시작은 `standalone` 모드를 사용합니다. SMTP 메일 수신, 브라우저에서 내용 확인, REST 또는 WebSocket을 통한 전송 검증을 지원합니다. MCP는 기본적으로 비활성화되어 있으며 활성화하면 읽기 전용 도구 7개를 제공합니다. |
-| 0.16.0 · 선택적 HTTP 도구 | 인증을 사용하는 단독 실행 HTTP에서만 `-mcp-extra-tools`로 `get_attachment`, `check_email`, `mark_email_read`, `delete_email`을 개별적으로 활성화할 수 있습니다. 디렉터리를 읽는 stdio는 항상 읽기 전용 도구 7개만 제공합니다. |
+| [0.17.0](docs/en/Release-0.17.0.md) | 빠른 시작은 `standalone` 모드를 사용합니다. SMTP 메일 수신, 브라우저에서 내용 확인, REST 또는 WebSocket을 통한 전송 검증을 지원합니다. MCP는 기본적으로 비활성화되어 있으며 활성화하면 읽기 전용 도구 7개를 제공합니다. |
+| 0.17.0 · 선택적 HTTP 도구 | 인증을 사용하는 단독 실행 HTTP에서만 `-mcp-extra-tools`로 `get_attachment`, `check_email`, `mark_email_read`, `delete_email`을 개별적으로 활성화할 수 있습니다. 디렉터리를 읽는 stdio는 항상 읽기 전용 도구 7개만 제공합니다. |
 | 다중 사용자 | 일반 바이너리와 컨테이너 이미지는 `-mode multiuser`로 시작하는 요청을 거부합니다. [격리된 후보 빌드](docs/en/Multiuser-Candidate.md)는 테스트 전용입니다. |
 
-CI에서는 버전이나 이미지 다이제스트를 고정하세요. `main`은 개발 버전, `latest`는 최신 안정 버전을 가리킵니다. `0.16` 태그는 0.16.x가 프로젝트 전체의 최신 안정 버전일 때만 갱신됩니다. 배포 파일은 [Releases](https://github.com/soulteary/owlmail/releases)에서 확인하세요.
+CI에서는 버전이나 이미지 다이제스트를 고정하세요. `main`은 개발 버전, `latest`는 최신 안정 버전을 가리킵니다. `0.17` 태그는 0.17.x가 프로젝트 전체의 최신 안정 버전일 때만 갱신됩니다. 배포 파일은 [Releases](https://github.com/soulteary/owlmail/releases)에서 확인하세요.
 
 ## OwlMail을 사용하는 이유
 
@@ -140,7 +140,7 @@ OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^
 
 에이전트는 가입 메일이 도착했는지 확인하고, 비밀번호 재설정 링크를 열지 않고도 호스트를 검사하거나 6자리 숫자를 인증 코드 후보로 추출할 수 있습니다. 링크나 코드를 로그에 남기지 말고 결과만 보고하도록 지시하세요.
 
-OwlMail **0.16.0**에서는 HTTP MCP가 기본적으로 비활성화되어 있습니다. 활성화하면 읽기 전용 도구 7개를 사용할 수 있습니다. 단독 실행 모드에서 HTTP 인증을 설정하면 도구 4개를 추가로 선택해 활성화할 수 있습니다.
+OwlMail **0.17.0**에서는 HTTP MCP가 기본적으로 비활성화되어 있습니다. 활성화하면 읽기 전용 도구 7개를 사용할 수 있습니다. 단독 실행 모드에서 HTTP 인증을 설정하면 도구 4개를 추가로 선택해 활성화할 수 있습니다.
 
 | 작업 | 기본 도구 | 선택적 HTTP 도구 | 예시 |
 |---|---|---|---|
@@ -160,7 +160,9 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 
 **[로컬 stdio](docs/en/AI-Agent-Testing.md#stdio)**를 쓰려면 클라이언트에서 기존 EML 디렉터리를 지정해 `./owlmail mcp-stdio -mail-directory /path/to/mail`을 실행하세요. 저장이 완료된 파일을 검색하며 항상 읽기 전용 도구 7개만 제공합니다. 커서는 발급받은 프로세스에서 사용하세요.
 
-**[선택적 HTTP 도구](docs/en/MCP-Reference.md#optional-http-tools)**는 인증을 사용하는 단독 실행 HTTP에서 개별적으로 활성화합니다. 웹과 MCP 양쪽 모두에서 Origin 검사를 유지하세요. 같은 인스턴스의 모든 클라이언트에 동일한 도구가 제공됩니다. 두 검증 도구는 읽음 상태를 바꾸지 않습니다. `get_attachment`를 꺼도 MIME 원본에 첨부 파일이 포함될 수 있습니다.
+**[선택적 HTTP 도구](docs/en/MCP-Reference.md#optional-http-tools)**는 인증을 사용하는 단독 실행 HTTP에서 개별적으로 활성화합니다. 웹과 MCP 양쪽 모두에서 Origin 검사를 유지하세요. 클라이언트별 설정이 없으면 모든 클라이언트가 같은 도구를 사용합니다. 두 검증 도구는 읽음 상태를 바꾸지 않습니다. `get_attachment`를 꺼도 MIME 원본에 첨부 파일이 포함될 수 있습니다.
+
+`-mcp-clients-file`로 HTTP 에이전트마다 별도의 Bearer 토큰과 도구를 지정하세요. `/mcp`만 Basic 인증에서 Bearer 인증으로 바뀝니다. 메일함은 계속 공유됩니다.
 
 메일 내용은 신뢰할 수 없는 데이터로 다루세요. `delete_email`은 기본적으로 삭제 대상을 미리 보여 줍니다. 클라이언트는 대상 ID를 사용자에게 보여 주고 승인을 받은 후에만 같은 ID에 `dry_run: false`를 보내야 합니다.
 
@@ -178,12 +180,14 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| MailDev 3.0.1 연동 방식 | OwlMail 0.15.6 기본 API로 이전 |
+| MailDev 3.0.1 연동 방식 | OwlMail 0.17.0 기본 API로 이전 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails`는 페이지 단위의 객체를 반환합니다. `skip` 대신 `offset`을 사용하세요. |
 | `GET /api/email/:id`는 읽음 처리 | `GET /api/v1/emails/:id`는 읽음 상태를 유지합니다. 읽음 처리는 `PATCH /api/v1/emails/:id/read`를 사용하세요. |
 | Node.js API 또는 Socket.IO | OwlMail을 별도 프로세스로 실행합니다. 요청에는 REST를, 실시간 이벤트에는 `/api/v1/ws`의 WebSocket을 사용합니다. |
-| MCP | 도구 이름과 인수를 다시 매핑하세요. [릴리스 버전의 도구 7개](docs/en/MCP-Reference.md)는 읽기 전용입니다. |
+| MCP | 도구 이름과 인수를 다시 매핑하세요. [기본 도구 7개](docs/en/MCP-Reference.md)는 읽기 전용입니다. HTTP 확장 도구 4개에는 삭제 미리보기가 포함됩니다. |
+
+자동 전달을 켜기 전에 `owlmail check-relay-rules`로 [수신자 예시를 비교](docs/en/Relay-Rule-Migration.md)하세요. 차이가 있으면 종료 코드는 1입니다. 시간 초과 시 재시도 전에 작업을 확인하세요. 대기 중인 전달 작업은 삭제를 막을 수 있습니다.
 
 [MailDev REST 호환성 테스트 16개](tests/compat/maildev/README.md) 중 6개가 일치하고 10개에서 차이가 났습니다. [이전 가이드](docs/ko/Comparison-and-Migration.md)에서 응답 필드와 전달 동작의 차이를 확인하세요.
 
@@ -201,10 +205,10 @@ curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:10
 
 먼저 1025번과 1080번 포트를 비우고 다음 방법 중 하나를 선택하세요. [릴리스 바이너리](https://github.com/soulteary/owlmail/releases)를 다운로드해 이름을 `owlmail`로 바꾸고 Unix에서는 `chmod +x owlmail`을 실행하세요. `./owlmail -mail-directory ./mail`로 시작합니다. 실행에는 Go, Node.js, Bun이 필요하지 않습니다.
 
-소스에서 설치하거나 빌드하려면 Go 1.27.5 이상이 필요합니다. 0.16.0을 설치할 때는 Go 바이너리 디렉터리를 `PATH`에 추가하고 `./owlmail` 대신 `owlmail`을 사용하세요. `go install`로 설치하면 `dev`로 표시될 수 있습니다. `go version -m "$(command -v owlmail)"` 명령으로 모듈 버전을 확인하세요.
+소스에서 설치하거나 빌드하려면 Go 1.27.5 이상이 필요합니다. 0.17.0을 설치할 때는 Go 바이너리 디렉터리를 `PATH`에 추가하고 `./owlmail` 대신 `owlmail`을 사용하세요. `go install`로 설치하면 `dev`로 표시될 수 있습니다. `go version -m "$(command -v owlmail)"` 명령으로 모듈 버전을 확인하세요.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.16.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
 owlmail -mail-directory ./mail
 ```
 
@@ -242,7 +246,7 @@ go build -o owlmail ./cmd/owlmail
 ## 문서와 피드백
 
 - [문서](docs/ko/README.md) · [API와 OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/ko/Sendmail.md) · [아키텍처](docs/en/Architecture.md)
-- [0.16.0 릴리스 노트](docs/en/Release-0.16.0.md) · [이전 릴리스 0.15.6](docs/en/Release-0.15.6.md) · [변경 기록](CHANGELOG.md)
+- [0.17.0 릴리스 노트](docs/en/Release-0.17.0.md) · [이전 릴리스 0.16.0](docs/en/Release-0.16.0.md) · [변경 기록](CHANGELOG.md)
 - [기여 가이드](.github/CONTRIBUTING.ko.md) · [문제 재현 방법과 함께 신고하기](https://github.com/soulteary/owlmail/issues) · [보안 문제 비공개 신고](.github/SECURITY.ko.md)
 
 ## 라이선스와 감사의 말

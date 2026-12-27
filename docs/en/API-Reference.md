@@ -6,7 +6,7 @@ routes. The unversioned routes remain available for existing OwlMail clients and
 for common MailDev-style workflows, but they are not a promise of exact MailDev
 protocol compatibility.
 
-**Version scope:** this page describes OwlMail **0.16.0**, including cursor waits, test-run selectors, email checks, delivery history, and manual retries. These additions are absent from the original `v0.10.1`; users of that release should use the
+**Version scope:** this page describes OwlMail **0.17.0**, including cursor waits, test-run selectors, email checks, delivery history, and manual retries. These additions are absent from the original `v0.10.1`; users of that release should use the
 [tagged 0.10.1 API reference](https://github.com/soulteary/owlmail/blob/v0.10.1/docs/en/API-Reference.md).
 
 ## Base URL and authentication
@@ -64,7 +64,8 @@ the response carries the uncredentialed `Access-Control-Allow-Origin: *` rather
 than an echo of the caller.
 
 `/mcp` has its own `-mcp-allowed-origins` list. When you enable any
-[optional HTTP tool](./MCP-Reference.md#optional-http-tools), OwlMail rejects
+[optional HTTP tool](./MCP-Reference.md#optional-http-tools) or configure
+`-mcp-clients-file`, OwlMail rejects
 `*` in either origin list at startup.
 
 ## OpenAPI 3.1 contract
@@ -225,7 +226,7 @@ new relay requests return `503` rather than silently accepting volatile jobs.
 Recovery is at least once: a crash after downstream acceptance but before the
 terminal status commit can cause one duplicate attempt.
 Historical `/email` aliases keep their immediate response after durable task
-acceptance; the opt-in MailDev facade waits for completion. Both use the same
+acceptance; the opt-in MailDev facade waits up to 30 seconds for completion. Both use the same
 durable task service and retain their response formats.
 Automatic forwarding also uses this owner, including SMTP-only recovery.
 Successful jobs mean downstream SMTP DATA acceptance, not inbox delivery.
@@ -252,7 +253,11 @@ for automatic handoff, persistence requirements, and metadata repair semantics.
 ### Optional service endpoints
 
 These endpoints are registered only when their corresponding feature is
-enabled. They follow the configured base pathname and Web Basic Auth policy.
+enabled. They follow the configured base pathname. Metrics use Web Basic Auth
+when configured. MCP uses Web authentication by default. With
+[`-mcp-clients-file`](MCP-Reference.md#per-client-http-authorization), each
+MCP request needs a client Bearer token and the server enforces that client's
+tool list. Web and REST authentication remain separate.
 
 | Method and path | Purpose |
 |---|---|
@@ -294,14 +299,14 @@ every 30 seconds with a five-second deadline, without sending a message. Local
 mail-storage and outgoing transport results expire after 45 seconds. Updating
 the live outgoing configuration immediately invalidates its previous result.
 
-A release build returns version provenance similar to:
+The following example shows the expected version fields for a tagged release build.
 
 ```json
 {
-  "version": "0.16.0",
+  "version": "0.17.0",
   "commit": "<full Git commit SHA>",
   "build_date": "<UTC RFC 3339 timestamp>",
-  "branch": "v0.16.0",
+  "branch": "v0.17.0",
   "go_version": "go1.27.5",
   "platform": "linux/amd64",
   "compiler": "gc"
@@ -361,7 +366,7 @@ curl -u admin:secret \
 
 ## Optional MailDev REST facade
 
-The current MailDev REST contract is available only when explicitly enabled:
+Enable the 16 MailDev 3.0.1 compatibility routes explicitly.
 
 ```bash
 owlmail -maildev-rest-compat
@@ -373,14 +378,14 @@ The default is `false`; with the option off, the routes below return `404`.
 `-base-pathname /owlmail` moves them below `/owlmail/api`. They share OwlMail's
 listener, HTTPS, CORS/origin protection, and Basic Auth. As in MailDev,
 `/api/healthz` remains unauthenticated. The facade delegates to the existing
-mailbox, durable read metadata, transactional deletion, attachment store, and
+mailbox, durable read metadata, protected deletion, attachment store, and
 outgoing relay worker; it does not create a second index or storage format.
 
 | Method and path | MailDev-compatible result |
 |---|---|
 | `GET /api/email` | Full email JSON array; supports `skip`, optional `limit`, optional `sort=asc\|desc`, and field/dot-path filters |
 | `GET /api/email/summary` | `{items,total,storeTotal,unread,skip,limit}`; defaults to 50, clamps to 200, and supports `search`, `sort`, and `unread=true` |
-| `GET /api/email/:id` | Full MailDev DTO and, only here, persistently marks an unread message read |
+| `GET /api/email/:id` | MailDev-style detail. This route alone persists the read-on-fetch change |
 | `DELETE /api/email/:id` | JSON boolean `true`; missing ID is `404 {"error":"Email was not found"}` |
 | `POST /api/email/delete` | Accepts `{"ids":[...]}` and returns `{"deleted":[...],"notFound":[...]}` |
 | `DELETE /api/email/all` | JSON boolean `true` |
@@ -395,9 +400,43 @@ outgoing relay worker; it does not create a second index or storage format.
 | `GET /api/healthz` | Public JSON boolean `true` |
 | `GET /api/reloadMailsFromDirectory` | Reloads the configured directory and returns JSON boolean `true` |
 
-Relay requests wait for the outgoing attempt so their success value matches
-MailDev, but the HTTP wait follows request cancellation and is capped at 30
-seconds; the facade continues to use OwlMail's existing relay worker.
+### Relay, retry and deletion
+
+The two relay POSTs wait **up to 30 seconds** for a job. This HTTP deadline
+is independent of the outgoing SMTP timeout. Ending the wait leaves an accepted
+job active. Record `Location` (including any base pathname) and
+`X-OwlMail-Relay-Job-ID` even on HTTP 500. Use GET on that URL to check the job.
+
+| HTTP | `X-OwlMail-Relay-Result` | Next step |
+|---|---|---|
+| 200, JSON `true` | `succeeded` | Downstream SMTP accepted DATA. Final inbox placement remains unknown. |
+| 500 | `unconfirmed` | The wait expired or the status was unavailable. Poll the existing job. |
+| 500 | `failed` | The worker recorded a terminal failure. Review attempts and receiver logs before considering a retry. |
+| 500 | `already_pending` | Another job is active for this message. This request created no job and has no `Location`. |
+
+Same-origin browser and non-browser clients can read these headers directly.
+OwlMail's CORS policy does not expose `Location` or the custom headers to
+cross-origin JavaScript. If a client cannot read the headers or the connection
+drops, inspect `GET /api/v1/relay-jobs?email_id=<id>` and downstream evidence.
+Other errors
+can occur before submission. An empty or expired history cannot establish
+non-delivery. **Do not automatically replay the POST.** A fresh POST after a
+terminal result can submit the same message again.
+
+The worker handles transient failures with up to three attempts in total.
+A permanent SMTP 5xx ends that job immediately. Even a failed job can have
+an uncertain SMTP outcome if an acknowledgment was lost. After ruling out
+duplicate delivery, use `POST /api/v1/relay-jobs/:jobID/retry` only for a
+retained failed job. It needs the source message and a valid configuration,
+keeps the recorded recipients and returns a **new** job (202). Retrying a
+pending or successful job returns 409. See [relay recovery](Relay-Recovery.md).
+
+Single, batch and all-mail deletes can return **409** with
+`X-OwlMail-Delete-Conflict: source_protected`. The legacy error text mentions a
+pending relay. Active readers or unavailable source protection can also block
+deletion. Wait for the source to be released and re-list the mailbox before
+retrying. A batch can be partially applied if a later item fails. A second
+single delete of an absent ID returns 404. Deletion does not cancel a relay.
 
 Compatibility errors have the single-field shape `{"error":"..."}`. JSON,
 HTML, source, EML, and attachment responses preserve their corresponding
@@ -489,25 +528,23 @@ or integer identifier allocation; clients must treat IDs as opaque strings.
 
 ## MailDev migration boundary
 
-Current MailDev documents its REST API under `/api`, provides
+MailDev 3.0.1 documents its REST API under `/api`, provides
 `/api/email/summary` and `/api/email/delete`, marks a message read when its detail
-is fetched, and uses Socket.IO events. OwlMail's opt-in REST facade covers the
-documented HTTP contract, while native APIs and the live protocol intentionally
-differ. See the [upstream MailDev REST reference](https://github.com/maildev/maildev/blob/main/docs/rest.md)
+is fetched, and uses Socket.IO events. OwlMail's opt-in REST facade supports the same 16 method/path pairs. [Paired tests](Comparison-and-Migration.md#maildev-migration) found differences in 10 samples. See the [upstream MailDev REST reference](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/rest.md)
 and validate non-REST clients rather than assuming a complete drop-in replacement.
 
-| Area | Current MailDev | OwlMail |
+| Area | MailDev 3.0.1 | OwlMail |
 |---|---|---|
 | API prefix | `/api` (plus optional base pathname) | same when the facade is enabled; native routes remain available |
-| list shape | MailDev-defined email list/summary shapes | same in the facade; native `/api/v1` uses OwlMail envelopes |
+| list shape | MailDev-defined email list/summary shapes | similar structure with field and timestamp differences. Native `/api/v1` uses OwlMail envelopes |
 | detail read state | detail fetch marks read | same only at `/api/email/:id`; native detail remains side-effect free |
-| batch delete | `POST /api/email/delete` | same in the facade; native batch routes remain available |
+| batch delete | `POST /api/email/delete` | facade uses the same method and path. Protected sources can return 409 |
 | live protocol | Socket.IO, `newMail` / `deleteMail` | native WebSocket, `new` / `delete` |
-| configuration | MailDev's current CLI/config surface | documented OwlMail flags and supported MailDev environment aliases |
+| configuration | MailDev 3.0.1 CLI and config | documented OwlMail flags and supported MailDev environment aliases |
 
 Before migrating an automated client:
 
-1. Enable the REST facade for an unchanged MailDev REST client, or migrate new code to `/api/v1`.
+1. Test existing clients against the facade, or migrate new code to `/api/v1`.
 2. Reuse `MAILDEV_BASE_PATHNAME` as an OwlMail base-path alias if needed.
 3. Replace Socket.IO code with a native WebSocket client; the REST switch does not cover it.
 4. When using native detail routes, continue to mark messages read explicitly.

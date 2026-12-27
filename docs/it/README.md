@@ -41,7 +41,7 @@ lingua in directory separate.
 
 ### Release
 
-- **[Note di rilascio 0.16.0](../en/Release-0.16.0.md) · [Versione precedente 0.15.6](../en/Release-0.15.6.md)** (English, [中文](../zh-CN/Release-0.16.0.md))
+- **[Note di rilascio 0.17.0](../en/Release-0.17.0.md) · [Versione precedente 0.16.0](../en/Release-0.16.0.md)** (English, [中文](../zh-CN/Release-0.17.0.md))
 - **[Note di rilascio 0.9.0](../en/Release-0.9.0.md)** (English, [中文](../zh-CN/Release-0.9.0.md))
 - **[Processo di rilascio](../en/Releasing.md)** (English, [中文](../zh-CN/Releasing.md))
 

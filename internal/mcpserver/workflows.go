@@ -249,8 +249,8 @@ func (hub *waiterHub) count() int {
 	return len(hub.waiters)
 }
 
-func registerWorkflowTools(server *mcp.Server, mailbox *mailserver.MailServer, service *Service, annotations *mcp.ToolAnnotations) {
-	mcp.AddTool(server, &mcp.Tool{
+func registerWorkflowTools(server *mcp.Server, mailbox *mailserver.MailServer, service *Service, annotations *mcp.ToolAnnotations, access toolAccess) {
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "get_latest_email",
 		Description: "Return the newest one or a bounded number of compact email summaries, including Web UI deep links when configured.",
 		Annotations: annotations,
@@ -266,7 +266,7 @@ func registerWorkflowTools(server *mcp.Server, mailbox *mailserver.MailServer, s
 		return nil, latestEmailOutput{Emails: service.makeSummaries(previews)}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "wait_for_email",
 		Description: "Wait for a newly delivered email matching recipient, subject, and/or text using bounded event subscription; never polls or changes mail.",
 		Annotations: annotations,

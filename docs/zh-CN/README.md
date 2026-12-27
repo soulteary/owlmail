@@ -1,6 +1,6 @@
 # OwlMail 文档
 
-欢迎来到 OwlMail 文档目录。本目录包含技术文档、迁移指南和 API 参考材料。
+OwlMail 是面向开发者、CI 和 AI Agent 的自托管邮件测试与投递验证平台。
 
 ## 📸 预览
 
@@ -25,9 +25,9 @@
 
 - **[投递等待与测试运行](./Delivery-Waits-and-Test-Runs.md)**
   - 触发邮件前获取 cursor，按测试运行与收件人精确等待，并只清理该次测试的数据。
-    0.16.0 已包含这些能力。
+    0.17.0 已包含这些能力。
 - **[邮件断言与投递状态（English）](../en/Email-Verification-UI.md)**
-  - 在邮箱中验证内容、查看失败投递并手动重试。0.16.0 已包含这些能力。
+  - 在邮箱中验证内容、查看失败投递并手动重试。0.17.0 已包含这些能力。
 - **[可复现投递故障（English）](../en/Fault-Injection.md)**与
   **[离线配置和恢复诊断（English）](../en/Configuration-Doctor.md)**
   - 本地 HTTP/SMTP 故障接收器，以及只读的启动配置、持久 Relay 恢复检查。
@@ -74,6 +74,8 @@
     稳定退出码和安全边界。
   - **其他语言**：[English](../en/Sendmail.md) | [Deutsch](../de/Sendmail.md) | [Français](../fr/Sendmail.md) | [Italiano](../it/Sendmail.md) | [日本語](../ja/Sendmail.md) | [한국어](../ko/Sendmail.md)
 
+- **[从 MailDev 迁移前离线核对自动转发规则](./Relay-Rule-Migration.md)**
+
 - **[Webhook 消息转发](./Webhook-Forwarding.md)**
   - 使用内置 `/webhooks` 配置器，或手动配置邮件过滤、自定义消息模板、HMAC
     签名、失败重试，以及与 `soulteary/webhook` 的对接。
@@ -86,11 +88,11 @@
 
 ### 发布历史
 
-当前版 [0.16.0](./Release-0.16.0.md) 和上一版 [0.15.6](./Release-0.15.6.md) 的发布说明包含安装、验证、升级和回滚步骤。参见[变更记录](../../CHANGELOG.md)和[英文发布历史](../en/README.md#release-history)。
+当前版 [0.17.0](./Release-0.17.0.md) 和上一版 [0.16.0](./Release-0.16.0.md) 的发布说明包含安装、验证、升级和回滚步骤。参见[变更记录](../../CHANGELOG.md)和[英文发布历史](../en/README.md#release-history)。
 
 | 系列 | 早期版本（从新到旧） |
 |---|---|
-| 0.15.x | [0.15.5](./Release-0.15.5.md) · [0.15.4](./Release-0.15.4.md)（发布未完成） · [0.15.3](./Release-0.15.3.md) · [0.15.2](./Release-0.15.2.md) · [0.15.1](./Release-0.15.1.md) · [0.15.0](./Release-0.15.0.md) |
+| 0.15.x | [0.15.6](./Release-0.15.6.md) · [0.15.5](./Release-0.15.5.md) · [0.15.4](./Release-0.15.4.md)（发布未完成） · [0.15.3](./Release-0.15.3.md) · [0.15.2](./Release-0.15.2.md) · [0.15.1](./Release-0.15.1.md) · [0.15.0](./Release-0.15.0.md) |
 | 0.14.x – 0.12.x | [0.14.0](./Release-0.14.0.md) · [0.14.0-alpha.1](./Release-0.14.0-alpha.1.md)（预发布） · [0.13.0](./Release-0.13.0.md) · [0.12.0](./Release-0.12.0.md) |
 | 0.11.x | [0.11.4](./Release-0.11.4.md) · [0.11.3](./Release-0.11.3.md) · [0.11.2](./Release-0.11.2.md) · [0.11.1](./Release-0.11.1.md) · [0.11.0](./Release-0.11.0.md)（发布未完成） |
 | 0.10.x – 0.5.x | [0.10.1](./Release-0.10.1.md) · [0.10.0](./Release-0.10.0.md) · [0.9.0](./Release-0.9.0.md) · [0.8.0](./Release-0.8.0.md) · [0.7.0](./Release-0.7.0.md) · [0.6.0](./Release-0.6.0.md) · [0.5.0](./Release-0.5.0.md) |

@@ -1,10 +1,10 @@
-# OwlMail 0.16.0 + `soulteary/webhook:runner-7.3.4`
+# OwlMail 0.17.0 + `soulteary/webhook:runner-7.3.4`
 
 Send one test email to OwlMail and watch [WebHook](https://github.com/soulteary/webhook)
 verify the HMAC-SHA256 signature, map JSON fields to environment variables and
 run `print-email.sh`. The script prints a summary without forwarding the email.
 
-[Compose](compose.yaml) pins `ghcr.io/soulteary/owlmail:0.16.0` and
+[Compose](compose.yaml) pins `ghcr.io/soulteary/owlmail:0.17.0` and
 `soulteary/webhook:runner-7.3.4`. The runner supplies `/bin/sh` for the script
 and BusyBox `wget` for the health check. UID/GID 65532 must be able to read the
 hook template and script and execute the script.
@@ -123,8 +123,8 @@ owlmail -webhook-config owlmail.json
 
 Stop the previous stack first. Keep its shared secret, hook mapping and loopback
 bindings. If you mounted a volume at `/app/mail`, back up the entire volume
-while stopped. OwlMail 0.16.0 keeps the 0.15.5 storage format. To roll back,
-restore the previous image or binary. See [0.16.0 upgrade and rollback](../../../docs/en/Release-0.16.0.md#upgrade-compatibility-and-rollback).
+while stopped. OwlMail 0.17.0 keeps the 0.15.5 storage format. To roll back,
+restore the previous image or binary. See [0.17.0 upgrade and rollback](../../../docs/en/Release-0.17.0.md#upgrade-compatibility-and-rollback).
 
 An authenticated HTTP reverse proxy can protect the Web UI. This does not
 protect SMTP. Restrict port 1025 to a trusted interface or isolate it with

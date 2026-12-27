@@ -2,7 +2,7 @@
 
 [English](./Configuration-Reference.md) · [简体中文](../zh-CN/Configuration-Reference.md)
 
-This reference covers OwlMail **0.16.0**. See the
+This reference covers OwlMail **0.17.0**. See the
 [README quick start](../../README.md#quick-start-receive-your-first-email) to install that release.
 
 ## Configuration precedence
@@ -70,7 +70,8 @@ flowing to its owner.
 | `-mailcatcher-rest-compat` | `OWLMAIL_MAILCATCHER_REST_COMPAT` | false | Enable the opt-in MailCatcher `/messages` REST facade |
 | `-metrics-enabled` | `OWLMAIL_METRICS_ENABLED` | false | Expose Prometheus metrics at the base-path-aware `/metrics` endpoint; protected by Web Basic Auth when configured |
 | `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | Enable MCP Streamable HTTP at `/mcp`. Read-only by default. |
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Optional in 0.16.0. Select tools independently on authenticated standalone HTTP. Read-only tools are `get_attachment` and `check_email`. Writes require `mark_email_read` or `delete_email`. Separate names with commas. See [MCP](./MCP-Reference.md#optional-http-tools). |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Optional in 0.17.0. Select tools independently on authenticated standalone HTTP. Read-only tools are `get_attachment` and `check_email`. Writes require `mark_email_read` or `delete_email`. Separate names with commas. See [MCP](./MCP-Reference.md#optional-http-tools). |
+| `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | Give each HTTP agent its own Bearer token and tool list with `mcp-clients-file`. This replaces Basic Auth on `/mcp` only. The mailbox stays shared. |
 | `-mcp-session-timeout` | `OWLMAIL_MCP_SESSION_TIMEOUT` | 30m | Close idle legacy MCP sessions and cap waits |
 | `-mcp-shutdown-timeout` | `OWLMAIL_MCP_SHUTDOWN_TIMEOUT` | 5s | Deadline for closing MCP work during shutdown |
 | `-mcp-allowed-origins` | `OWLMAIL_MCP_ALLOWED_ORIGINS` | - | Extra browser origins accepted on `/mcp`, in addition to OwlMail's own; `*` disables origin validation |

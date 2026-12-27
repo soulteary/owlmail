@@ -27,6 +27,25 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  native_arm:
+    name: Verify native arm64 image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise the arm64 Dockerfile on the native runner
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          docker build --platform linux/arm64 --build-arg TARGETARCH=arm64 \
+            --build-arg VERSION="$version" --build-arg COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
+            --build-arg BRANCH=pr-verify -t owlmail:arm64-check .
+          bash scripts/release/native-probe.sh owlmail:arm64-check "$version" "$GITHUB_SHA" arm64
+
   verify:
     name: Verify Image
     # Every other pull request check builds with the toolchain in go.mod, so a
@@ -111,7 +130,7 @@ jobs:
             sleep 1
           done
           if [ "$ready" != true ]; then
-            echo "::error::The packaged image did not become ready"
+            echo "::error::The packaged image did not become ready after $attempt checks"
             exit 1
           fi
 
@@ -159,6 +178,9 @@ jobs:
           # it again, so the container is exercised end to end rather than only
           # answering its health probe.
           python3 examples/testing/python/email_test.py
+
+      - name: Check the default scheduler on native amd64
+        run: bash scripts/release/native-probe.sh "$SMOKE_IMAGE" "$SMOKE_VERSION" "$GITHUB_SHA" amd64
 
       - name: Verify configured container health checks
         run: python3 tests/container/healthcheck.py --image "${SMOKE_IMAGE}"
@@ -227,6 +249,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Exclude isolated review builds from distribution
+        run: python3 -B scripts/release/public_scope.py
 
       - name: Log in to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

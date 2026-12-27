@@ -23,7 +23,7 @@
 ```
 
 已有可信的可执行文件时，直接将测试命令中的 `$scratch/owlmail` 替换为其绝对路径。
-示例使用 [OwlMail 0.16.0 的默认工具](../../../docs/zh-CN/MCP-Reference.md)。
+示例使用 [OwlMail 0.17.0 的默认工具](../../../docs/zh-CN/MCP-Reference.md)。
 未设置 `OWLMAIL_MCP_TEST_BINARY` 时跳过此测试。
 [CI 任务](../../../.github/workflows/integration-examples.yml)会编译当前检出的源码，
 并开启 Go 竞态检测运行同一个测试。
@@ -57,9 +57,9 @@ CI 不上传邮箱文件。测试只验证 SDK 的实际行为，未执行交互
 详见 [Agent 指南](../../../docs/zh-CN/AI-Agent-Testing.md)和
 [投递等待契约](../../../docs/zh-CN/Delivery-Waits-and-Test-Runs.md)。
 
-## 0.16.0 可选 HTTP 操作
+## 0.17.0 可选 HTTP 操作
 
-请使用 OwlMail 0.16.0 或支持 `-mcp-extra-tools` 的可信构建。CI 的独立任务 `mcp-controlled` 使用[可操作客户端](controlled_test.go)
+请使用 OwlMail 0.17.0 或支持 `-mcp-extra-tools` 的可信构建。CI 的独立任务 `mcp-controlled` 使用[可操作客户端](controlled_test.go)
 和专属临时邮箱，不连接已有服务。
 
 在仓库根目录执行以下命令。要验证指定候选版本，先将 `OWLMAIL_MCP_CONTROL_BINARY`
@@ -122,3 +122,19 @@ CI 不上传邮箱文件。测试只验证 SDK 的实际行为，未执行交互
 发布前，用同一候选制品再跑上面的只读测试和[三种语言的示例](../README.zh-CN.md)。
 记录提交、二进制摘要、工具名、用例结果、耗时和脱敏错误。日志中不要保留邮件、凭据或附件字节。
 终端交互记录与模型行为评估分开保存。
+
+## 两个 Agent 共用一个邮箱
+
+使用 0.17.0 本地构建运行 [双客户端测试](clients_test.go)。测试自动分配回环端口，创建临时的 `-mcp-clients-file`，只写入两个随机令牌的 SHA-256 摘要和客户端策略。代码不会将 Web 凭据提供给 Agent。
+
+- `checker` 使用 `list_emails` 与 `check_email` 校验测试邮件。直接调用 `mark_email_read` 会被拒绝，邮件仍未读。
+- `triage` 根据同一邮件 ID 调用 `get_email` 和 `mark_email_read`。测试程序通过 REST 独立核对状态。
+
+这两个客户端同时连接相同的实例，分别在 `2026-07-28` 和 `2025-11-25` 协议下复验。工具权限彼此独立，邮件仍然共享。请从源码根目录运行以下命令。
+
+```bash
+work="$(mktemp -d)"
+go build -mod=readonly -o "$work/owlmail" ./cmd/owlmail
+OWLMAIL_MCP_CONTROL_BINARY="$work/owlmail" \
+  go test -race -count=1 -timeout=90s -run '^TestIndependentAgents$' -v ./examples/testing/mcp
+```

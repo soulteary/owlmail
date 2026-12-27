@@ -1,0 +1,7 @@
+# A negative startup control only. Do not advertise this endpoint or start
+# it with the positive matrix. Docker Compose run explicitly targets it once.
+services:
+  verified:
+    profiles: [negative-control]
+    networks: !reset {}
+    network_mode: none

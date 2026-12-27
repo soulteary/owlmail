@@ -4,8 +4,8 @@
 关闭行为和常见故障。协议细节见 [API 参考](./API-Reference.md)与
 [Webhook 消息转发](./Webhook-Forwarding.md)。
 
-本文描述 OwlMail **0.16.0**，部署示例固定使用该发布版。`doctor`、`healthcheck`、SMTP-only、cursor/test-run 和扩展 readiness 均已包含。旧版升级信息见
-[0.16.0 发布说明](./Release-0.16.0.md)。
+本文描述 OwlMail **0.17.0**，部署示例固定使用该发布版。`doctor`、`healthcheck`、SMTP-only、cursor/test-run 和扩展 readiness 均已包含。旧版升级信息见
+[0.17.0 发布说明](./Release-0.17.0.md)。
 
 ## 个人邮箱与回滚
 
@@ -163,10 +163,10 @@ OwlMail 接收附件前，存储桶必须已经存在。endpoint 留空时使用
 
 `GET /healthz` 与 `GET /api/v1/health` 是进程 liveness 检查，不依赖 S3。
 因此对象存储暂时不可用时不会造成容器反复重启。启用 Web 的运行实例可通过
-`/healthz` 检查存活；0.16.0 的容器探针读取启动配置快照，SMTP-only 模式则使用
+`/healthz` 检查存活；0.17.0 的容器探针读取启动配置快照，SMTP-only 模式则使用
 其专用探测路径，不要求 HTTP 监听器。
 
-本节的 SMTP、本地存储、运行时依赖 readiness 与配置感知容器探针均适用于 **0.16.0**。原 `v0.10.1` 不包含这些后续改进。
+本节的 SMTP、本地存储、运行时依赖 readiness 与配置感知容器探针均适用于 **0.17.0**。原 `v0.10.1` 不包含这些后续改进。
 
 `GET /readyz` 与 `GET /api/v1/ready` 是 readiness 检查。本地附件存储也要求 SMTP 监听器已绑定且邮件目录的写入、同步与清理探测成功。
 本地存储在 SMTP 启动前探测，之后每 30 秒更新一次缓存；HTTP 请求只读取缓存。
@@ -192,7 +192,7 @@ S3 readiness 检查只包含组件状态、探测时间和 `pending`、`permissi
 `credentials`、`not_found`、`timeout`、`unavailable`、`unknown`、`closed` 之一；
 不会包含 SDK 原始错误、endpoint、access key、secret key 或 session token。
 
-0.16.0 的整体 readiness 还包含 `smtp`、`mail_storage`，以及启用后的 `relay`、
+0.17.0 的整体 readiness 还包含 `smtp`、`mail_storage`，以及启用后的 `relay`、
 `outgoing_transport` 和 `relay_job_storage`；任一必需组件未就绪会返回 `503`。
 这些结果不能替代发送一封测试邮件或检查下游最终投递。
 
@@ -292,10 +292,10 @@ docker run -d \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
-本文固定使用 `0.16.0` 发布镜像。`main` 随默认分支构建移动，`latest` 跟随最新稳定版本。
+本文固定使用 `0.17.0` 发布镜像。`main` 随默认分支构建移动，`latest` 跟随最新稳定版本。
 可复现部署应固定发布版本或 digest。
 
 镜像内部默认绑定 `0.0.0.0`，这正是进程能接受来自其网络命名空间之外连接的原因。
@@ -315,7 +315,7 @@ Dockerfile 使用非 root 用户，
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.16.0
+    image: ghcr.io/soulteary/owlmail:0.17.0
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:1080:1080"
@@ -352,7 +352,7 @@ docker run -d \
   -e OWLMAIL_WEB_USER=admin \
   -e OWLMAIL_WEB_PASSWORD='replace-with-a-secret' \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 自动化场景应同时配置用户名和密码。只配置用户名时，每次启动会生成新密码并只在
@@ -384,7 +384,7 @@ WebSocket 的来源校验使用浏览器可见协议。应显式配置该值，�
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.16.0
+    image: ghcr.io/soulteary/owlmail:0.17.0
     environment:
       OWLMAIL_BASE_PATHNAME: /owlmail
       OWLMAIL_WEB_EXTERNAL_SCHEME: https
@@ -465,7 +465,7 @@ Basic Auth；预检不会触发认证质询——预检本就不携带凭据，�
 
 `/mcp` 不在该策略之内，它保留下文中更严格的自有策略。
 
-## 供测试代理使用的只读 MCP
+## 供测试代理使用的 MCP
 
 MCP 默认关闭，使用官方 Go SDK 兼容两个协议时代的 Streamable HTTP transport。
 现代 `2026-07-28` 请求无状态运行，`2025-11-25` 及更早客户端在同一路径保留
@@ -474,8 +474,9 @@ MCP 默认关闭，使用官方 Go SDK 兼容两个协议时代的 Streamable HT
 
 MCP 被挂载在现有 Web router 内，而不是额外启动独立监听器，因此继承以下边界：
 
-- `-web-user` 与 `-web-password` 使用和 UI、REST API 相同的 HTTP Basic Auth
-  保护每个 MCP 请求。MCP 不属于健康检查的免认证路径。
+- 默认复用 UI 和 REST API 的 Web 认证设置。多个 Agent 独立接入时，请设置 Web 用户名和密码，
+  保持两项 Origin 检查开启，并通过 `-mcp-clients-file` 加载[客户端权限](MCP-Reference.md)。
+  此时 `/mcp` 的每次请求都要携带该客户端的 Bearer 令牌。请勿将 Web 凭据分发给 Agent。
 - `-https` 在同一个 HTTPS listener 上保护 MCP。若 TLS 在反向代理终止，代理必须
   转发 MCP 路径并执行预期的 HTTPS 策略；不要通过不可信明文 HTTP 发送 Basic Auth。
 - `-base-pathname` 会同时移动 MCP 端点。此时无前缀 `/mcp` 保持 404，不会产生
@@ -508,7 +509,7 @@ CORS 授予更多权限。以上对路由会分发的每一种路径写法一并
 片段和凭据的绝对 `http`/`https` 来源。单独的 `*` 会关闭校验，且不能与具体来源
 同时出现。无法解析的值会让启动失败，而不是退化成开放端点。
 
-开启 MCP 后，OwlMail 0.16.0 默认提供七个只读工具。
+开启 MCP 后，OwlMail 0.17.0 默认提供七个只读工具。
 
 | 工具 | 输出边界 |
 |---|---|
@@ -523,7 +524,7 @@ CORS 授予更多权限。以上对路由会分发的每一种路径写法一并
 **可选 HTTP 工具。** 在独立的单机 HTTP 实例上显式配置 Web 用户名和密码，保持 Web 与 MCP 的 Origin
 校验开启。通过 `-mcp-extra-tools` 只列出需要的工具。可以先启用 `get_attachment,check_email`，
 再按需授权 `mark_email_read` 或 `delete_email`。重启后核对 `tools/list`，使用临时邮件运行
-[Agent 测试](../../examples/testing/mcp/README.zh-CN.md)。移除列表并重启可恢复默认七项。目录 stdio 始终只读。
+[Agent 测试](../../examples/testing/mcp/README.zh-CN.md)。撤销工具时，先移除客户端的对应授权，再从实例列表移除并重启。轮换单个令牌时更新对应摘要并重启。保留客户端策略文件配置，确保继续使用 Bearer 认证。目录 stdio 始终只读。
 
 客户端应展示预览，让操作者确认目标 ID。取消时应停止，不发送 `dry_run: false`。
 预览不锁定邮件。请求失败后先复查原 ID 和 Relay 任务，再决定是否重试。
@@ -615,9 +616,9 @@ Web HTTPS 示例：
   -https-key ./certs/web-key.pem
 ```
 
-0.16.0 镜像的内置检查执行 `owlmail healthcheck --container`。原 `0.10.1` 镜像
+0.17.0 镜像的内置检查执行 `owlmail healthcheck --container`。原 `0.10.1` 镜像
 使用固定 HTTP 1080 `/healthz` 探针；该发布版改用 HTTPS 或其他 Web 端口时，需要
-覆盖为匹配的容器健康检查。0.16.0 作为 PID 1 运行的 OwlMail
+覆盖为匹配的容器健康检查。0.17.0 作为 PID 1 运行的 OwlMail
 在 `/tmp` 写入权限为 0600、没有凭据的启动记录，包含实际监听地址、端口、运行模式、
 邮件目录、基础路径和公开 HTTPS 证书。探针校验 PID 1 的进程启动时间并读取该记录；
 服务启动后修改或删除配置、证书文件，以及覆盖探针环境变量，都不会改变探测目标和证书信任。
@@ -642,7 +643,7 @@ docker run -d \
   -e OWLMAIL_SMTPS_PORT=2465 \
   -e OWLMAIL_TLS_CERT=/certs/smtp-cert.pem \
   -e OWLMAIL_TLS_KEY=/certs/smtp-key.pem \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 镜像以非 root 用户运行，默认的 465 属于特权端口，除非运行时授予 bind-service
@@ -825,7 +826,7 @@ Web 专用选项；独立 readiness 必须显式指定与服务相同的绝对�
 
 ## 升级到 0.16.0 持久 Relay
 
-更新程序并读取既有 Relay 数据前，请阅读 [0.16.0 升级与回退说明](Release-0.16.0.md)。先使用隔离副本并禁用真实下游地址演练，恢复可能继续待发送任务，投递仍为至少一次。回退须恢复升级前完整备份并核对下游记录，不要让两个版本共用可写状态。
+更新程序并读取既有 Relay 数据前，请阅读 [0.17.0 升级与回退说明](Release-0.17.0.md)。先使用隔离副本并禁用真实下游地址演练，恢复可能继续待发送任务，投递仍为至少一次。回退须恢复升级前完整备份并核对下游记录，不要让两个版本共用可写状态。
 
 ## 备份与升级流程
 

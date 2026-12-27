@@ -8,6 +8,11 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/adaptor"
 )
 
+func usesMCPClientAuth(handler http.Handler) bool {
+	policy, ok := handler.(interface{ UsesMCPClientAuth() bool })
+	return ok && policy.UsesMCPClientAuth()
+}
+
 // mcpHTTPHandler gives asynchronous SDK work an owned context instead of the
 // pooled fasthttp RequestCtx supplied by the generic HTTP adaptor.
 func mcpHTTPHandler(handler http.Handler) fiber.Handler {

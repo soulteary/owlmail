@@ -19,11 +19,13 @@ test("release and snapshot downloads carry the original legal texts", () => {
   assert.ok(build.includes("go run ./scripts/license-bundle -output dist/licenses"));
   assert.match(build, /name: owlmail-\$\{\{ github\.sha \}\}\s+path: dist\//);
 
-  const release = read(".github/workflows/release.yml");
-  const bundle = release.indexOf("name: Bundle release licenses and upstream notices");
-  const checksums = release.indexOf("name: Create checksums");
-  assert.ok(bundle >= 0 && checksums > bundle, "license archive must exist before signed checksums");
-  assert.ok(release.includes("tar -czf owlmail-licenses.tar.gz"));
-  assert.ok(release.includes("sha256sum owlmail-* > checksums.txt"), "license archive is omitted from checksum inputs");
-  assert.match(release, /files: \|\s+owlmail-\*/);
+  for (const file of [".github/workflows/release.yml", "scripts/release/p03/release.yml"]) {
+    const release = read(file);
+    const bundle = release.indexOf("name: Bundle release licenses and upstream notices");
+    const checksums = release.indexOf("name: Create checksums");
+    assert.ok(bundle >= 0 && checksums > bundle, "license archive must exist before signed checksums");
+    assert.ok(release.includes("tar -czf owlmail-licenses.tar.gz"));
+    assert.ok(release.includes("sha256sum owlmail-* > checksums.txt"), "license archive is omitted from checksum inputs");
+    assert.match(release, /files: \|\s+owlmail-\*/);
+  }
 });

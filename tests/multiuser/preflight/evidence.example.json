@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "kind": "target_evidence",
+  "artifacts": {
+    "platform": null,
+    "format": null,
+    "manifest_ref": null,
+    "candidate_sha256": null,
+    "gated_sha256": null,
+    "candidate_manifest_sha256": null,
+    "gated_manifest_sha256": null
+  },
+  "T02": {
+    "environment_ref": null,
+    "run_ref": null,
+    "config_ref": null,
+    "reviewer_ref": null,
+    "inventory_sha256": null,
+    "owner_ref": null,
+    "evidence_ref": null,
+    "signoff_ref": null
+  },
+  "T16": {
+    "environment_ref": null,
+    "run_ref": null,
+    "config_ref": null,
+    "reviewer_ref": null,
+    "inventory_sha256": null,
+    "owner_ref": null,
+    "evidence_ref": null,
+    "signoff_ref": null
+  },
+  "T17": {
+    "environment_ref": null,
+    "run_ref": null,
+    "config_ref": null,
+    "reviewer_ref": null,
+    "inventory_sha256": null,
+    "owner_ref": null,
+    "evidence_ref": null,
+    "signoff_ref": null
+  }
+}

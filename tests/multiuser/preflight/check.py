@@ -26,6 +26,24 @@ MOCK_HASHES = {
 }
 
 
+# Keep this inventory check usable without an artifact directory or a Git checkout.
+# test_batch17 verifies these laboratory program digests against the P02 manifest.
+P02_HASHES = {
+    "ed11ec92e63fa6a55b133bfe7645cf833ed5a2d75934f82d1cb8a59d2e5f14cf",
+    "cb7a7a84296a5857f2ca6abb55dc361449ebaab64d4e4da1404c11c7ffe1c621",
+    "3962309e01d5586624fce4a2079a7f15defde498b0d078d518ef8cb7e648d683",
+    "be243a4ac0e054524b43645609079306001c6f4ccc0a28d425609aeb381169b7",
+}
+
+
+# Ordinary local review executables used with synthetic identities. Keep their
+# known hashes out of restricted inventories even if a record is relabelled.
+P04_LAB_HASHES = {
+    "2cbe52be994c13f8343a056fa6ffcb4c2d3f72d7c61982a376a386849a6d70f0",
+    "ccba401e8393ae447dbe4386762f68dcac4431aee5ca12764da956364eec5be8",
+}
+
+
 def unique_keys(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -59,7 +77,7 @@ def valid(field, value, mock):
             return False
         if mock and field in MOCK_HASHES:
             return value == MOCK_HASHES[field]
-        return value not in MOCK_HASHES.values()
+        return value not in MOCK_HASHES.values() and value not in P02_HASHES and value not in P04_LAB_HASHES
     if field.endswith("_utc") and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
         try:
             datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")

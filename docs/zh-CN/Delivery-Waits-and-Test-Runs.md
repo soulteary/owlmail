@@ -2,7 +2,7 @@
 
 [English](../en/Delivery-Waits-and-Test-Runs.md) · [简体中文](./Delivery-Waits-and-Test-Runs.md)
 
-示例使用 [OwlMail 0.16.0](./Release-0.16.0.md)。
+示例使用 [OwlMail 0.17.0](./Release-0.17.0.md)。
 [0.11.1 发布说明](./Release-0.11.1.md) 记录了投递游标、按批次筛选和清理功能。
 
 ## 等待本次投递
@@ -60,5 +60,4 @@ curl -X DELETE http://localhost:1080/api/v1/test-runs/checkout-42/emails
 `to`。省略 `after` 时只等待调用之后的新投递。游标等待同时受 MCP 的并发限制和邮箱等待配额约束。
 
 MCP 的 `wait_for_email` 不接受 `count`，返回 `matched`、`timed_out` 和至多一条
-`email` 摘要。只有 REST 等待接口使用 `count` 和 `emails` 数组。MCP 保持只读，
-按批次清理由测试程序通过 REST 完成。
+`email` 摘要。只有 REST 等待接口使用 `count` 和 `emails` 数组。`wait_for_email` 只读。[HTTP 扩展工具](MCP-Reference.md)可以删除单封邮件，按批次清理由测试程序通过 REST 完成。
