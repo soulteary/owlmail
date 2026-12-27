@@ -37,7 +37,7 @@ for name, tools in [
     ("watch", ["list_emails", "wait_for_email"]),
     ("review", ["get_email", "mark_email_read"]),
 ]:
-    token = secrets.token_hex(32)
+    token = "omcp_" + secrets.token_hex(32)
     (folder / f"{name}.token").write_text(token, encoding="ascii")
     digest = hashlib.sha256(token.encode("ascii")).hexdigest()
     clients.append({"id": name, "token_sha256": digest, "tools": tools})
@@ -58,7 +58,7 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 - 启用 standalone 模式、`-mcp-enabled` 和 Web 监听，显式指定 Web 用户名与密码，同时保留 Web、MCP 的 Origin 校验。文件不可读或内容无效时，启动和 `doctor` 检查都会失败。
 - 使用不超过 64 KiB 的普通 UTF-8 JSON 文件，顶层只含 `clients` 数组，包含 1 至 64 个对象。对象字段限 `id`、`token_sha256` 和 `tools`，名称区分大小写，禁止重复键。
 - `id` 必须唯一，匹配 `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`。成功标记已读和删除操作的日志会记录此标识，请勿使用敏感信息。
-- 为每个客户端独立生成 32 字节随机令牌。将其转换成 64 个小写十六进制字符作为凭据，对**不带换行的这 64 个 ASCII 字符**计算 SHA-256，将小写十六进制摘要存入 `token_sha256`。重复摘要和 Web 密码的摘要都会被拒绝。
+- 每个客户端独立生成 32 字节随机值，编码为 64 个小写十六进制字符，加上前缀 `omcp_` 作为令牌。对**含前缀、不带换行的全部 69 个 ASCII 字符**计算 SHA-256，将小写十六进制摘要存入 `token_sha256`。重复摘要会被拒绝。启用客户端文件后，Web 密码不能使用 MCP 令牌格式。
 - `tools` 是非空数组，须逐项列出获准工具，包括只读工具。未知名称、重复项和通配符都会导致校验失败。扩展工具还须通过 `-mcp-extra-tools` 启用。工具发现和直接调用都受这份清单限制。
 - 轮换令牌时替换摘要，撤销时删除对应条目。使用相同配置运行 `doctor`，通过后重启。若要撤销最后一位客户端，请一并关闭 HTTP MCP 并移除策略和扩展配置。单独移除文件选项会恢复共享 Web 认证。
 

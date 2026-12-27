@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -27,8 +26,6 @@ type sessionKey struct {
 
 type clientEndpoints map[[sha256.Size]byte]endpoint
 
-var bearerToken = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
 // UsesMCPClientAuth tells the Web router to register this self-authenticating
 // MCP handler independently of the Web Basic Auth middleware.
 func (service *Service) UsesMCPClientAuth() bool { return len(service.clients) > 0 }
@@ -42,7 +39,7 @@ func (service *Service) endpointFor(request *http.Request) (endpoint, bool) {
 		return endpoint{}, false
 	}
 	scheme, token, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || !bearerToken.MatchString(token) {
+	if !ok || !strings.EqualFold(scheme, "Bearer") || !config.IsMCPClientToken(token) {
 		return endpoint{}, false
 	}
 	ep, ok := service.clients[sha256.Sum256([]byte(token))]

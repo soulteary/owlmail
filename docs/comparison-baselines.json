@@ -3,7 +3,7 @@
     "project": "OwlMail",
     "version": "0.17.0",
     "kind": "local-source",
-    "reviewedSourceID": "src-sha256-06dd4501a2e80c942e2cfc1e1c7ce3d7876315db58b060eed53ea64ea786e26a",
+    "reviewedSourceID": "src-sha256-9a148a0f7a09b4e1cd60732116a21d03d7307197c5663478a2075f2b5ca48a30",
     "sourceID": "tests/compat/maildev/source_id.py",
     "reviewed": "2026-12-27",
     "source": "https://github.com/soulteary/owlmail"

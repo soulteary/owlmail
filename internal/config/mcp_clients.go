@@ -20,6 +20,12 @@ const (
 
 var mcpClientID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
+var mcpToken = regexp.MustCompile(`^omcp_[0-9a-f]{64}$`)
+
+// IsMCPClientToken recognizes the reserved credential format used by HTTP
+// agents. Web passwords and client tokens must have disjoint formats.
+func IsMCPClientToken(value string) bool { return mcpToken.MatchString(value) }
+
 // MCPClient grants operations on the shared standalone mailbox. Its ID is an
 // operator-assigned audit label, never taken from MCP clientInfo or headers.
 type MCPClient struct {
@@ -42,6 +48,9 @@ func (cfg *Config) HTTPMCPPolicy() ([]string, []MCPClient, error) {
 	extras, err := cfg.HTTPMCPExtraTools()
 	if err != nil || cfg.MCPClientsFile == "" {
 		return extras, nil, err
+	}
+	if IsMCPClientToken(strings.TrimSpace(cfg.WebPassword)) {
+		return nil, nil, errors.New("mcp-clients-file: the MCP token format is reserved and cannot be used for the Web password")
 	}
 	clients, err := cfg.readMCPClients(extras)
 	if err != nil {
@@ -75,7 +84,6 @@ func (cfg *Config) readMCPClients(extras []string) ([]MCPClient, error) {
 	}
 	ids := make(map[string]bool)
 	hashes := make(map[[sha256.Size]byte]bool)
-	webHash := sha256.Sum256([]byte(cfg.WebPassword))
 	out := make([]MCPClient, 0, len(doc.Clients))
 	for i, item := range doc.Clients {
 		var client MCPClient
@@ -87,7 +95,7 @@ func (cfg *Config) readMCPClients(extras []string) ([]MCPClient, error) {
 		if len(item.TokenHash) != hex.EncodedLen(sha256.Size) || strings.ToLower(item.TokenHash) != item.TokenHash {
 			return nil, fmt.Errorf("client %d requires a lowercase SHA-256 digest", i+1)
 		}
-		if _, err := hex.Decode(client.TokenHash[:], []byte(item.TokenHash)); err != nil || hashes[client.TokenHash] || client.TokenHash == webHash {
+		if _, err := hex.Decode(client.TokenHash[:], []byte(item.TokenHash)); err != nil || hashes[client.TokenHash] {
 			return nil, fmt.Errorf("client %d requires a valid, distinct token digest", i+1)
 		}
 		hashes[client.TokenHash] = true

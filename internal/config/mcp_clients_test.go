@@ -51,9 +51,9 @@ func TestMCPClientPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	token := strings.Repeat("a", 64)
+	token := "omcp_" + strings.Repeat("a", 64)
 	reader := record("read-only", token, `"list_emails","search_emails","get_email","get_latest_email","wait_for_email","list_attachments","get_email_source"`)
-	writer := record("writer", strings.Repeat("b", 64), `"mark_email_read"`)
+	writer := record("writer", "omcp_"+strings.Repeat("b", 64), `"mark_email_read"`)
 	if err := ValidateWebMode(cfg); err == nil {
 		t.Fatal("missing policy accepted")
 	}
@@ -68,6 +68,8 @@ func TestMCPClientPolicy(t *testing.T) {
 		{"MCP off", func(c *Config) { c.MCPEnabled = false }},
 		{"SMTP only", func(c *Config) { c.DisableWeb = true }},
 		{"multiuser", func(c *Config) { c.Mode = "multiuser" }},
+		{"client token as Web password", func(c *Config) { c.WebPassword = token }},
+		{"unassigned token as Web password", func(c *Config) { c.WebPassword = "omcp_" + strings.Repeat("f", 64) }},
 		{"missing Web username", func(c *Config) { c.WebUser = "" }},
 		{"missing Web password", func(c *Config) { c.WebPassword = " " }},
 		{"MCP wildcard", func(c *Config) { c.MCPAllowedOrigins = "*" }},
@@ -79,6 +81,11 @@ func TestMCPClientPolicy(t *testing.T) {
 		if err := ValidateWebMode(&other); err == nil {
 			t.Errorf("%s accepted", test.name)
 		}
+	}
+	ordinary := *cfg
+	ordinary.WebPassword = strings.Repeat("a", 64)
+	if err := ValidateWebMode(&ordinary); err != nil {
+		t.Fatalf("ordinary high-entropy Web password rejected: %v", err)
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
 	for name, data := range map[string]string{
@@ -92,7 +99,6 @@ func TestMCPClientPolicy(t *testing.T) {
 		"control in id":    doc(record("bad\nid", token, `"get_email"`)),
 		"duplicate id":     doc(reader, record("read-only", "other", `"get_email"`)),
 		"duplicate hash":   doc(reader, record("reader2", token, `"get_email"`)),
-		"Web credential":   doc(record("one", cfg.WebPassword, `"list_emails"`)),
 		"nonhex digest":    strings.Replace(doc(reader), hash, strings.Repeat("g", 64), 1),
 		"uppercase digest": strings.Replace(doc(reader), hash, strings.ToUpper(hash), 1),
 		"empty tools":      doc(record("reader", token, "")),
@@ -114,5 +120,17 @@ func TestMCPClientPolicy(t *testing.T) {
 	names, clients, err := cfg.HTTPMCPPolicy()
 	if err != nil || len(names) != 2 || len(clients) != 2 || len(clients[0].Tools) != 7 || !clients[1].Tools["mark_email_read"] || clients[1].Tools["delete_email"] {
 		t.Fatalf("policy did not match the configured subsets: %v", err)
+	}
+}
+
+func TestMCPClientTokenFormat(t *testing.T) {
+	body := strings.Repeat("fa01", 16)
+	if !IsMCPClientToken("omcp_" + body) {
+		t.Fatal("valid MCP token not recognized")
+	}
+	for _, bad := range []string{body, "omcp_", "omcp_" + body[1:], "omcp_" + body + "0", "omcp_" + strings.ToUpper(body), "omcp_" + body + "\n", "OMCP_" + body} {
+		if IsMCPClientToken(bad) {
+			t.Fatal("invalid MCP token accepted")
+		}
 	}
 }

@@ -56,7 +56,7 @@ func newMCPPolicyService(t *testing.T) (*Service, *config.Config, string, string
 	cfg.WebUser, cfg.WebPassword = "web", "secret"
 	cfg.MCPExtraTools = "check_email,mark_email_read,delete_email"
 	cfg.MCPClientsFile = filepath.Join(t.TempDir(), "clients.json")
-	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	a, b := "omcp_"+strings.Repeat("a", 64), "omcp_"+strings.Repeat("b", 64)
 	file := fmt.Sprintf(`{"clients":[
 	{"id":"watch","token_sha256":"%x","tools":["list_emails","wait_for_email"]},
 	{"id":"review","token_sha256":"%x","tools":["get_email","mark_email_read","wait_for_email"]}
@@ -92,7 +92,7 @@ func TestMCPClientAuthorization(t *testing.T) {
 		status                      int
 	}{
 		{withBasic, "", "", 401},
-		{endpoint, "Bearer " + strings.Repeat("c", 64), "", 401},
+		{endpoint, "Bearer omcp_" + strings.Repeat("c", 64), "", 401},
 		{endpoint, "Bearer " + a, "https://unlisted.example.test", 403},
 		{rest, "Bearer " + a, "", 401},
 		{strings.Replace(rest, "http://", "http://web:secret@", 1), "", "", 200},
@@ -238,7 +238,7 @@ func TestMCPClientAuthorization(t *testing.T) {
 func TestMCPClientTokenRequiredForAllMethods(t *testing.T) {
 	service, _, a, b := newMCPPolicyService(t)
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
-		for _, headers := range [][]string{nil, {"Basic dXNlcjpwYXNz"}, {"Bearer " + strings.Repeat("A", 64)}, {"Bearer " + a, "Bearer " + b}, {"Bearer " + a + "-suffix"}} {
+		for _, headers := range [][]string{nil, {"Basic dXNlcjpwYXNz"}, {"Bearer omcp_" + strings.Repeat("A", 64)}, {"Bearer " + strings.TrimPrefix(a, "omcp_")}, {"Bearer " + a, "Bearer " + b}, {"Bearer " + a + "-suffix"}} {
 			req := httptest.NewRequest(method, "http://localhost/mcp", nil)
 			for _, value := range headers {
 				req.Header.Add("Authorization", value)
@@ -257,7 +257,7 @@ func TestMCPClientPolicyWithoutExtensions(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.MCPEnabled, cfg.WebUser, cfg.WebPassword = true, "web", "secret"
 	cfg.MCPClientsFile = filepath.Join(t.TempDir(), "policy.json")
-	token := strings.Repeat("d", 64)
+	token := "omcp_" + strings.Repeat("d", 64)
 	policy := fmt.Sprintf(`{"clients":[{"id":"summaries","token_sha256":"%x","tools":["get_latest_email"]}]}`, sha256.Sum256([]byte(token)))
 	if err := os.WriteFile(cfg.MCPClientsFile, []byte(policy), 0600); err != nil {
 		t.Fatal(err)

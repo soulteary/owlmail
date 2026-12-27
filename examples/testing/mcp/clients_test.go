@@ -67,7 +67,7 @@ func agentTools(t *testing.T, session *mcp.ClientSession, want ...string) {
 func clientToken() (string, string) {
 	var value [32]byte
 	rand.Read(value[:])
-	token := hex.EncodeToString(value[:])
+	token := "omcp_" + hex.EncodeToString(value[:])
 	return token, fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
 }
 

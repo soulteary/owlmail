@@ -32,7 +32,7 @@ for name, tools in [
     ("watch", ["list_emails", "wait_for_email"]),
     ("review", ["get_email", "mark_email_read"]),
 ]:
-    token = secrets.token_hex(32)
+    token = "omcp_" + secrets.token_hex(32)
     (folder / f"{name}.token").write_text(token, encoding="ascii")
     digest = hashlib.sha256(token.encode("ascii")).hexdigest()
     clients.append({"id": name, "token_sha256": digest, "tools": tools})
@@ -53,7 +53,7 @@ Configure each client to send `Authorization: Bearer <token>` on every MCP `POST
 - Require standalone mode, `-mcp-enabled`, the Web listener, explicit Web username and password, and both Web and MCP Origin checks. Startup and `doctor` reject an unreadable or invalid file.
 - Supply a regular UTF-8 JSON file of at most 64 KiB with a single `clients` array of 1–64 objects. Only `id`, `token_sha256` and `tools` are accepted. Field names are case-sensitive and duplicate keys are rejected.
 - Use a unique, nonsecret `id` matching `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`. Successful mark-read calls and delete logs include this operator-assigned client label.
-- Generate a separate random 32-byte token per client. Send its 64 lowercase hex characters as the credential. Store the lowercase SHA-256 digest of those **64 ASCII characters without a newline** in `token_sha256`. Duplicate digests and the Web password digest are rejected.
+- Prefix 32 random bytes encoded as 64 lowercase hex characters with `omcp_`. Send the entire token and store the lowercase SHA-256 digest of **all 69 ASCII characters, including the prefix, without a newline** in `token_sha256`. Duplicate digests are rejected. When a client file is enabled, the MCP token format is reserved and cannot be used as the Web password.
 - Specify every permitted tool in the nonempty `tools` array, including read-only tools. Unknown names, duplicates and wildcards fail validation. Extensions must also appear in `-mcp-extra-tools`. Discovery and direct calls enforce the same list.
 - To rotate or revoke a credential, replace the digest or remove that entry, run `doctor` with the same settings and restart. To revoke the last client, disable HTTP MCP and remove its policy and extensions. Removing the file option alone restores shared Web access.
 
