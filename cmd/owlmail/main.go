@@ -1190,11 +1190,15 @@ func runMCPStdio(ctx context.Context, args []string, stderr io.Writer) (resultEr
 		return err
 	}
 	// An inherited HTTP allowlist must never affect the directory observer.
+	if *refs.MCPClientsFile != "" {
+		return fmt.Errorf("mcp-clients-file is available only for HTTP, not mcp-stdio")
+	}
 	if *refs.MCPExtraTools != "" {
 		return fmt.Errorf("mcp-extra-tools is available only for HTTP, not mcp-stdio")
 	}
 	cfg := config.ResolveConfig(fs, refs)
 	cfg.MCPExtraTools = ""
+	cfg.MCPClientsFile = ""
 	if err := validateMCPStdioConfig(cfg); err != nil {
 		return err
 	}
@@ -1332,6 +1336,8 @@ func runSubcommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (in
 			return 1, true
 		}
 		return 0, true
+	case "check-relay-rules":
+		return runRelayRuleCheck(flags, stdout, stderr), true
 	case "sendmail":
 		return sendmail.Run(flags, stdin, stdout, stderr), true
 	case "recipient-route":
@@ -1422,15 +1428,26 @@ func loadAutoRelayRules(filePath string) ([]string, []string, error) {
 		return nil, nil, fmt.Errorf("failed to read rules file: %w", err)
 	}
 
+	rules, err := parseAutoRelayRules(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	allow, deny := groupAutoRelayRules(rules)
+	return allow, deny, nil
+}
+
+func parseAutoRelayRules(data []byte) ([]AutoRelayRule, error) {
 	var rules []AutoRelayRule
 	if err := json.Unmarshal(data, &rules); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse rules JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse rules JSON: %w", err)
 	}
+	return rules, nil
+}
 
+// OwlMail evaluates the deny group before the allow group, regardless of file order.
+func groupAutoRelayRules(rules []AutoRelayRule) ([]string, []string) {
 	var allowRules []string
 	var denyRules []string
-
-	// Process rules in order (last matching rule wins, like MailDev)
 	for _, rule := range rules {
 		if rule.Allow != "" {
 			allowRules = append(allowRules, rule.Allow)
@@ -1440,5 +1457,5 @@ func loadAutoRelayRules(filePath string) ([]string, []string, error) {
 		}
 	}
 
-	return allowRules, denyRules, nil
+	return allowRules, denyRules
 }

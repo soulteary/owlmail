@@ -21,6 +21,7 @@ import (
 
 func TestMCPStdioStartsReadOnlyMailboxAndStopsAtEOF(t *testing.T) {
 	t.Setenv("OWLMAIL_MCP_EXTRA_TOOLS", "delete_email")
+	t.Setenv("OWLMAIL_MCP_CLIENTS_FILE", filepath.Join(t.TempDir(), "missing.json"))
 	loggerEventTestMu.Lock()
 	defer loggerEventTestMu.Unlock()
 	dir := t.TempDir()

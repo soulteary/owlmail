@@ -11,9 +11,17 @@ on:
       - 'docs/en/AI-Agent-Testing.md'
       - 'docs/zh-CN/AI-Agent-Testing.md'
       - 'examples/multiuser/**'
-      - 'tests/multiuser/preflight/**'
-      - 'tests/multiuser/review.json'
+      - 'tests/multiuser/**'
+      - 'tests/browser/**'
+      - 'tests/container/run-browser-linux.*'
+      - 'scripts/release/**'
+      - 'scripts/verify-binary-vcs.py'
+      - 'Dockerfile'
+      - '.dockerignore'
       - 'openapi/multiuser.json'
+      - 'openapi/multiuser.yaml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/multiuser-acceptance.yml'
       - 'VERSION'
       - 'tests/gorge/**'
       - 'tests/docs/integration-workflow.test.js'
@@ -28,9 +36,17 @@ on:
       - 'docs/en/AI-Agent-Testing.md'
       - 'docs/zh-CN/AI-Agent-Testing.md'
       - 'examples/multiuser/**'
-      - 'tests/multiuser/preflight/**'
-      - 'tests/multiuser/review.json'
+      - 'tests/multiuser/**'
+      - 'tests/browser/**'
+      - 'tests/container/run-browser-linux.*'
+      - 'scripts/release/**'
+      - 'scripts/verify-binary-vcs.py'
+      - 'Dockerfile'
+      - '.dockerignore'
       - 'openapi/multiuser.json'
+      - 'openapi/multiuser.yaml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/multiuser-acceptance.yml'
       - 'VERSION'
       - 'tests/gorge/**'
       - 'tests/docs/integration-workflow.test.js'
@@ -103,7 +119,7 @@ jobs:
             sleep 1
           done
           if [ "$ready" != true ]; then
-            echo "OwlMail did not become ready" >&2
+            echo "OwlMail did not become ready after $attempt checks" >&2
             exit 1
           fi
 
@@ -171,6 +187,10 @@ jobs:
         env:
           OWLMAIL_MCP_CONTROL_BINARY: ${{ runner.temp }}/owlmail
         run: go test -race -count=1 -timeout=120s -run '^TestControlledAgent$' -v ./examples/testing/mcp
+      - name: Verify per-client HTTP MCP tools with two independent agents
+        env:
+          OWLMAIL_MCP_CONTROL_BINARY: ${{ runner.temp }}/owlmail
+        run: go test -race -count=1 -timeout=90s -run '^TestIndependentAgents$' -v ./examples/testing/mcp
       - name: Check partial failures and the 1000-message cleanup limit
         run: go test -race -tags integration_examples -count=1 -timeout=240s -run '^TestRunCleanupBoundaries$' ./internal/api
 
@@ -282,6 +302,30 @@ jobs:
       - name: Check offline inventories, identity, delivery and recovery
         working-directory: owlmail
         run: python3 -B -m unittest discover -s tests/multiuser/preflight
+      - name: Check SIM-01 identity, address reassignment, notification and recovery
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s tests/multiuser/rehearsal
+      - name: Reconcile SIM-01 evidence and rehearse T17.4 QA and T17.5 closed decisions offline
+        working-directory: owlmail
+        run: python3 -B tests/multiuser/rehearsal/run.py > /dev/null
+      - name: Check P02 build safeguards with disposable files only
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s tests/multiuser/candidate
+      - name: Check U3 execution, cleanup and candidate policy selection with in-memory replies
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s tests/multiuser -p 'test_u3.py'
+      - name: Check the native probes and delivery evidence using synthetic inputs
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s tests/multiuser -p 'test_native*.py'
+      - name: Compare the first native delivery trace in SIM-01
+        working-directory: owlmail
+        run: python3 -B tests/multiuser/native_delivery.py --mock
+      - name: Verify staged release drift controls with disposable artifacts
+        working-directory: owlmail
+        run: python3 -B -m unittest discover -s scripts/release
+      - name: Reconcile the offline SIM-01 inventory with no executable inputs
+        working-directory: owlmail
+        run: python3 -B tests/multiuser/preflight/batch17.py > /dev/null
       - name: Checkout pinned Stargate example
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,13 +344,16 @@ jobs:
       - name: Check SIM-01 history and address reuse under both claim policies
         working-directory: owlmail
         run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardHistory$' ./internal/api
-      - name: Compare the SIM-01 identity review with the Go proxy contract
+      - name: Check both SIM-01 identity reviews against the Go proxy contract
         working-directory: owlmail
         run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardSignoff$' ./internal/api
-      - name: Compare both SIM-01 notification policies with the personal API
+      - name: Compare both historical policies and the T16.2 business run with the personal API
         working-directory: owlmail
         run: go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchardNotifications$' ./internal/api
-      - name: Reconcile SIM-01 restoration and verify that startup stays gated
+      - name: Check receiver recovery and committed copies alongside T16.3
+        working-directory: owlmail
+        run: go test -race -count=1 -timeout=120s -run '^TestRouted(AtomicFailureAndCrashRecovery|Recovery|Data|AttemptBudgets)' ./internal/mailserver
+      - name: Replay the original SIM-01 recovery and gate decision
         working-directory: owlmail
         run: python3 -B tests/multiuser/preflight/release_review.py > /dev/null
       - name: Install htpasswd when missing

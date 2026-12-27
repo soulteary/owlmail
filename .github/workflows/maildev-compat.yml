@@ -1,0 +1,63 @@
+name: MailDev migration
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maildev-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOWORK: "off"
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22.16.0'
+          package-manager-cache: false
+      - name: Check comparison fixtures
+        run: python3 -B -m unittest discover -s tests/compat/maildev
+      - name: Build the checkout and install locked MailDev outside the repository
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/paired"
+          mkdir "$work"
+          cp tests/compat/maildev/package{,-lock}.json "$work/"
+          npm ci --prefix "$work" --ignore-scripts --no-fund --no-audit
+          source_id=$(python3 -B tests/compat/maildev/source_id.py)
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          go build -mod=readonly -buildvcs=false -trimpath -o "$work/owlmail" \
+            -ldflags "-X github.com/soulteary/version-kit/v4.Version=$version -X github.com/soulteary/version-kit/v4.Commit=$source_id" \
+            ./cmd/owlmail
+      - name: Compare offline relay decisions and run both guides
+        run: |
+          work="$RUNNER_TEMP/paired"
+          node tests/compat/maildev/relay-check.mjs "$work/owlmail" "$work/node_modules" .
+      - name: Compare the two servers on loopback
+        run: |
+          work="$RUNNER_TEMP/paired"
+          python3 -B tests/compat/maildev/run.py --owlmail "$work/owlmail" \
+            --maildev "$work/node_modules/maildev" --report "$work/actual.json"
+      - name: Check MCP discovery and actions over HTTP and stdio
+        run: |
+          work="$RUNNER_TEMP/paired"
+          python3 -B tests/compat/maildev/mcp.py --owlmail "$work/owlmail" \
+            --maildev "$work/node_modules/maildev" --report "$work/mcp.json"

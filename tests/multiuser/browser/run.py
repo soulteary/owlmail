@@ -84,7 +84,8 @@ def run(args, root, stack):
     accounts.chmod(0o600)
     web, smtp = inbox(stack, binary, root / "personal", [
         "-mode", "multiuser", "-control-database", root / "control.sqlite",
-        "-identity-trusted-proxies", HOST + "/32", "-claim-policy", "verified-email",
+        "-identity-trusted-proxies", HOST + "/32", "-claim-policy",
+        "explicit-history" if args.explicit_only else "verified-email",
         "-system-smtp-accounts-file", accounts, "-recipient-allowed-domains", "example.test",
         "-tls", "-smtp-auth-require-tls", "-tls-cert", cert, "-tls-key", key, "-smtps-port", "0"])
     standalone, simple_smtp = inbox(stack, binary, root / "single")
@@ -99,7 +100,8 @@ def run(args, root, stack):
     stack.callback(stop, native)
     cdp = int(wait_file(native, profile / "DevToolsActivePort").splitlines()[0])
     proc = sp.Popen(["node", HERE / "check.cjs", str(cdp), str(web), str(standalone),
-                     "validation" if args.validation_failures else "all"],
+                     "validation" if args.validation_failures else "all",
+                     "explicit-history" if args.explicit_only else "verified-email"],
                     env=dict(os.environ, NODE_PATH=str(args.browser_dir.resolve() / "node_modules")),
                     stdin=sp.PIPE, stdout=sp.PIPE, bufsize=0)
     stack.callback(stop, proc)
@@ -130,6 +132,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--chrome", type=Path, required=True)
+    parser.add_argument("--explicit-only", action="store_true", help="bind each user before delivery")
     parser.add_argument("--validation-failures", action="store_true",
                         help="run only identity changes with interrupted requests")
     parser.add_argument("--browser-dir", type=Path, default=Path("tests/browser"))

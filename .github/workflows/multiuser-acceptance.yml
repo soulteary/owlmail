@@ -1,0 +1,109 @@
+name: Restricted multiuser acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Run only on an ephemeral, dedicated Linux worker in a private review mirror.
+# Its protected environment supplies pinned, read-only inputs outside the checkout.
+concurrency:
+  group: multiuser-acceptance
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.event.repository.private && github.ref_protected && github.ref_type == 'branch'
+    runs-on: [self-hosted, linux, owlmail-acceptance]
+    environment: multiuser-acceptance
+    timeout-minutes: 100
+    env:
+      CANDIDATE: ${{ vars.CANDIDATE }}
+      CLI: ${{ vars.CLI }}
+      CLI_SHA256: ${{ vars.CLI_SHA256 }}
+      GATED: ${{ vars.GATED }}
+      IMAGE: ${{ vars.IMAGE }}
+      IMAGE_BINARY_SHA256: ${{ vars.IMAGE_BINARY_SHA256 }}
+      GATED_SHA256: ${{ vars.GATED_SHA256 }}
+      REVIEW_COMMIT: ${{ vars.REVIEW_COMMIT }}
+    steps:
+      - name: Check out the approved review tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check reviewed commit, local programs and the redacted native trace
+        shell: bash
+        env:
+          INVENTORY: ${{ vars.INVENTORY }}
+          EVIDENCE: ${{ vars.EVIDENCE }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$GITHUB_SHA" = "$REVIEW_COMMIT"
+          for tool in openssl htpasswd node Xvfb docker python3 go; do command -v "$tool" >/dev/null; done
+          for file in "$CANDIDATE" "$GATED" "$CLI" "$EVIDENCE" "$INVENTORY"; do
+            [[ "$file" = /* && -f "$file" && ! -L "$file" ]]
+            [[ "$(realpath "$file")" != "$GITHUB_WORKSPACE/"* ]]
+          done
+          [[ -x "$CANDIDATE" && -x "$GATED" && -x "$CLI" ]]
+          [[ "$CLI_SHA256" =~ ^[0-9a-f]{64}$ && "$CLI_SHA256" != "$GATED_SHA256" ]]
+          [[ "$IMAGE_BINARY_SHA256" =~ ^[0-9a-f]{64}$ && "$GATED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$IMAGE_BINARY_SHA256" != "$GATED_SHA256"
+          test "$(sha256sum < "$CLI" | cut -d ' ' -f1)" = "$CLI_SHA256"
+          test "$(sha256sum < "$CANDIDATE" | cut -d ' ' -f1)" = "$IMAGE_BINARY_SHA256"
+          test "$(sha256sum < "$GATED" | cut -d ' ' -f1)" = "$GATED_SHA256"
+          python3 -B scripts/verify-binary-vcs.py "$CLI" >/dev/null 2>&1
+          python3 -B tests/multiuser/native_delivery.py --evidence "$EVIDENCE" --inventory "$INVENTORY" --binary-sha256 "$IMAGE_BINARY_SHA256"
+          python3 -B - <<'PY'
+          import json, os, platform
+          with open(os.environ["INVENTORY"]) as fp:
+              record = json.load(fp)["T17.0"]
+          arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+          if (not arch or record["platform"] != "linux/" + arch or record["format"] != "oci"
+                  or record["gated_sha256"] != os.environ["GATED_SHA256"]
+                  or not os.environ["IMAGE"].endswith("@sha256:" + record["candidate_manifest_sha256"])):
+              raise SystemExit("Reviewed platform manifest or gated digest mismatch")
+          PY
+
+      - name: Check the native container probe on disposable storage
+        run: python3 -B tests/multiuser/native_probe.py --image "$IMAGE" --binary-sha256 "$IMAGE_BINARY_SHA256" --review-commit "$REVIEW_COMMIT"
+
+      - name: Check the downloadable CLI against the public control
+        run: python3 -B tests/multiuser/candidate/verify.py --candidate "$CLI" --gated "$GATED" --explicit-only
+
+      - name: Check the extracted program separately when its bytes differ
+        if: env.CLI_SHA256 != env.IMAGE_BINARY_SHA256
+        run: python3 -B tests/multiuser/candidate/verify.py --candidate "$CANDIDATE" --gated "$GATED" --explicit-only
+
+      - name: Exercise the headed browser against the downloadable CLI
+        env:
+          CHROME_BIN: ${{ vars.CHROME_BIN }}
+          BROWSER_DIR: ${{ vars.BROWSER_DIR }}
+          OWLMAIL_BROWSER_TOTAL_SECONDS: '420'
+        run: tests/container/run-browser-linux.sh python3 -B tests/multiuser/browser/run.py --binary "$CLI" --chrome "$CHROME_BIN" --browser-dir "$BROWSER_DIR" --explicit-only
+
+      - name: Exercise the headed browser against a distinct image program
+        if: env.CLI_SHA256 != env.IMAGE_BINARY_SHA256
+        env:
+          CHROME_BIN: ${{ vars.CHROME_BIN }}
+          BROWSER_DIR: ${{ vars.BROWSER_DIR }}
+          OWLMAIL_BROWSER_TOTAL_SECONDS: '420'
+        run: tests/container/run-browser-linux.sh python3 -B tests/multiuser/browser/run.py --binary "$CANDIDATE" --chrome "$CHROME_BIN" --browser-dir "$BROWSER_DIR" --explicit-only
+
+      - name: Exercise synthetic U2 then U1 with private, disposable Compose projects
+        env:
+          STARGATE: ${{ vars.STARGATE }}
+          PHORGE: ${{ vars.PHORGE }}
+          GORGE: ${{ vars.GORGE }}
+        run: python3 -B tests/multiuser/u3.py --stargate "$STARGATE" --phorge "$PHORGE" --gorge "$GORGE" --image "$IMAGE" --sha256 "$IMAGE_BINARY_SHA256" --explicit-only
+
+      - name: Recheck both CLI digests after all tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sha256sum < "$CLI" | cut -d ' ' -f1)" = "$CLI_SHA256"
+          test "$(sha256sum < "$CANDIDATE" | cut -d ' ' -f1)" = "$IMAGE_BINARY_SHA256"
+          test "$(sha256sum < "$GATED" | cut -d ' ' -f1)" = "$GATED_SHA256"
+          echo 'Restricted checks passed. Independent review is required.'

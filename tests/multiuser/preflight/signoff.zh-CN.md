@@ -4,6 +4,8 @@
 
 **本次结论为模拟通过，目标部署未签认。** `SIM-Team` 中的 `SIM-A`、`SIM-B` 仅演练 `explicit-history`。`orchard.test` 是虚构域，只覆盖下表三个地址。`verified-email` 依赖单独构造的连续归属证明，排除在签认预演的适用范围之外。
 
+从[联合预演](../rehearsal/README.zh-CN.md)查看当次四份角色记录与[适用范围](../rehearsal/scope.zh-CN.md)。`TestOrchardSignoff` 同时校对原模型和联合离线结果。
+
 | 样本地址 | 初次验证后 | 两次停写之间 | 改绑后 |
 |---|---|---|---|
 | `a@orchard.test` | A | 阻断。B 验证后仍冲突 | 仅未来投递给 B，修订号 4 |

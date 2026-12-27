@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const lines = require('node:readline').createInterface({ input: process.stdin });
 const { once } = require('node:events');
 const [cdp, multi, single] = process.argv.slice(2, 5).map(port => 'http://127.0.0.1:' + Number(port));
+const explicitOnly = process.argv[6] === 'explicit-history';
 const validationOnly = process.argv[5] === 'validation';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -77,14 +78,28 @@ async function personal(page, context) {
     }, { times: 1 });
   };
 
-  await send('first');
-  await send('other');
+  if (!explicitOnly) {
+    await send('first');
+    await send('other');
+  }
   const unverified = page.waitForResponse(r => r.url() === multi + '/api/v1/me/mailbox');
   await page.goto(multi);
   assert.equal((await (await unverified).json()).delivery_state, 'verification_required');
   await expect(page.locator('#personalMailboxStatus')).toBeVisible();
   await expect(items).toHaveCount(0);
   verified = true;
+  if (explicitOnly) {
+    // Both test recipients must own their future routes before the two SMTP deliveries.
+    for (const alias of ['bob', 'alice']) {
+      user = alias;
+      const box = page.waitForResponse(r => r.url() === multi + '/api/v1/me/mailbox');
+      await page.goto(multi, { waitUntil: 'networkidle' });
+      assert.equal((await (await box).json()).delivery_state, 'bound');
+      await expect(items).toHaveCount(0);
+    }
+    await send('first');
+    await send('other');
+  }
   await refresh.click();
   await expect(items).toHaveCount(1);
   await expect(items).toContainText(['first']);

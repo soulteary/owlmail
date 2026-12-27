@@ -2,7 +2,7 @@
 
 [Schnellstart](../../README.de.md) · [English](../en/Configuration-Reference.md) · [简体中文](../zh-CN/Configuration-Reference.md)
 
-Diese Referenz gilt für den Einzelbetrieb von [OwlMail 0.16.0](../en/Release-0.16.0.md). Optionale MCP-Tools und experimentelle Einstellungen stehen in eigenen Tabellen. `-` in der Spalte „Standard“ bedeutet, dass kein Wert gesetzt ist.
+Diese Referenz gilt für den Einzelbetrieb von [OwlMail 0.17.0](../en/Release-0.17.0.md). Optionale MCP-Tools und experimentelle Einstellungen stehen in eigenen Tabellen. `-` in der Spalte „Standard“ bedeutet, dass kein Wert gesetzt ist.
 
 ## Reihenfolge der Einstellungen
 
@@ -116,7 +116,8 @@ Nur im Modus `standalone` lassen sich über HTTP mit konfiguriertem Web-Benutzer
 
 | Argument | Umgebungsvariable | Standard | Beschreibung |
 |---|---|---|---|
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Optional in 0.16.0. Bei authentifiziertem HTTP-MCP einzeln aktivierbar, durch Kommas getrennt. `get_attachment` und `check_email` lesen nur. `mark_email_read` und `delete_email` ändern das Postfach. |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | Optional in 0.17.0. Bei authentifiziertem HTTP-MCP einzeln aktivierbar, durch Kommas getrennt. `get_attachment` und `check_email` lesen nur. `mark_email_read` und `delete_email` ändern das Postfach. |
+| `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | Mit `mcp-clients-file` erhält jeder HTTP-Agent ein eigenes Bearer-Token und eigene Tools. Nur `/mcp` wechselt von Basic Auth zu Bearer. Das Postfach bleibt gemeinsam. |
 
 Lassen Sie die Origin-Prüfungen für Web und MCP aktiviert. Die Auswahl gilt für alle angemeldeten Clients der Instanz. Siehe [MCP-Referenz](../en/MCP-Reference.md#optional-http-tools).
 

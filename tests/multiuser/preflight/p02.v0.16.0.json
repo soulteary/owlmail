@@ -1,0 +1,121 @@
+{
+  "build_date_utc": "2026-12-26T16:36:55Z",
+  "build_only": true,
+  "builds": {
+    "candidate": {
+      "binaries": {
+        "darwin/arm64": {
+          "bytes": 42992994,
+          "file": "candidate/owlmail-darwin-arm64",
+          "go_build": [
+            "go",
+            "build",
+            "-mod=readonly",
+            "-trimpath",
+            "-buildvcs=true",
+            "-installsuffix",
+            "cgo",
+            "-ldflags",
+            "-s -w -X github.com/soulteary/version-kit/v4.Version=0.16.0-p02-candidate -X github.com/soulteary/version-kit/v4.Commit=be19e07dc80b9aa06ba7587d2dc2d469125a0143 -X github.com/soulteary/version-kit/v4.BuildDate=2026-12-26T16:36:55Z -X github.com/soulteary/version-kit/v4.Branch=SIM-01",
+            "-o",
+            "candidate/owlmail-darwin-arm64",
+            "./cmd/owlmail"
+          ],
+          "sha256": "ed11ec92e63fa6a55b133bfe7645cf833ed5a2d75934f82d1cb8a59d2e5f14cf",
+          "vcs_modified": false
+        },
+        "linux/arm64": {
+          "bytes": 41812128,
+          "file": "candidate/owlmail-linux-arm64",
+          "go_build": [
+            "go",
+            "build",
+            "-mod=readonly",
+            "-trimpath",
+            "-buildvcs=true",
+            "-installsuffix",
+            "cgo",
+            "-ldflags",
+            "-s -w -X github.com/soulteary/version-kit/v4.Version=0.16.0-p02-candidate -X github.com/soulteary/version-kit/v4.Commit=be19e07dc80b9aa06ba7587d2dc2d469125a0143 -X github.com/soulteary/version-kit/v4.BuildDate=2026-12-26T16:36:55Z -X github.com/soulteary/version-kit/v4.Branch=SIM-01 -extldflags=-static",
+            "-o",
+            "candidate/owlmail-linux-arm64",
+            "./cmd/owlmail"
+          ],
+          "sha256": "cb7a7a84296a5857f2ca6abb55dc361449ebaab64d4e4da1404c11c7ffe1c621",
+          "vcs_modified": false
+        }
+      },
+      "changed_files": [
+        "internal/config/mode.go"
+      ],
+      "commit": "be19e07dc80b9aa06ba7587d2dc2d469125a0143",
+      "diff_sha256": "6c2c3992bdcce8ebb3d3b095402b2cd5e014639d9d20ba89031a5eadbb889647",
+      "tree": "632b3917e74467d5ee651bc6b4bdd79f2ed6220e",
+      "version": "0.16.0-p02-candidate"
+    },
+    "gated": {
+      "binaries": {
+        "darwin/arm64": {
+          "bytes": 42992994,
+          "file": "gated/owlmail-darwin-arm64",
+          "go_build": [
+            "go",
+            "build",
+            "-mod=readonly",
+            "-trimpath",
+            "-buildvcs=true",
+            "-installsuffix",
+            "cgo",
+            "-ldflags",
+            "-s -w -X github.com/soulteary/version-kit/v4.Version=0.16.0-p02-gated -X github.com/soulteary/version-kit/v4.Commit=2f569bb624733afa58758d91e919e7a80231c613 -X github.com/soulteary/version-kit/v4.BuildDate=2026-12-26T16:36:55Z -X github.com/soulteary/version-kit/v4.Branch=SIM-01",
+            "-o",
+            "gated/owlmail-darwin-arm64",
+            "./cmd/owlmail"
+          ],
+          "sha256": "3962309e01d5586624fce4a2079a7f15defde498b0d078d518ef8cb7e648d683",
+          "vcs_modified": false
+        },
+        "linux/arm64": {
+          "bytes": 41812128,
+          "file": "gated/owlmail-linux-arm64",
+          "go_build": [
+            "go",
+            "build",
+            "-mod=readonly",
+            "-trimpath",
+            "-buildvcs=true",
+            "-installsuffix",
+            "cgo",
+            "-ldflags",
+            "-s -w -X github.com/soulteary/version-kit/v4.Version=0.16.0-p02-gated -X github.com/soulteary/version-kit/v4.Commit=2f569bb624733afa58758d91e919e7a80231c613 -X github.com/soulteary/version-kit/v4.BuildDate=2026-12-26T16:36:55Z -X github.com/soulteary/version-kit/v4.Branch=SIM-01 -extldflags=-static",
+            "-o",
+            "gated/owlmail-linux-arm64",
+            "./cmd/owlmail"
+          ],
+          "sha256": "be243a4ac0e054524b43645609079306001c6f4ccc0a28d425609aeb381169b7",
+          "vcs_modified": false
+        }
+      },
+      "changed_files": [],
+      "commit": "2f569bb624733afa58758d91e919e7a80231c613",
+      "tree": "693f1c59af2886fe2a4b7a5513635483f88e7b5f",
+      "version": "0.16.0-p02-gated"
+    }
+  },
+  "go_mod_sha256": "b9f0fbe5eab864299dde9ae1c15e07c402991145b578ab4823815d18af7dff10",
+  "go_sum_sha256": "b83fa98913e24074e4f510da4c8bdb81105db60bbfbe99f9510edaa366483fc4",
+  "kind": "mock",
+  "published": false,
+  "release_approved": false,
+  "run_ref": "SIM-01",
+  "scenario": "SIM-Orchard",
+  "schema_version": 1,
+  "source": {
+    "commit": "2f569bb624733afa58758d91e919e7a80231c613",
+    "tag": "v0.16.0",
+    "tag_object": "4a1fcede12d638b6eef4a63bd0b5d86295df4754",
+    "tree": "693f1c59af2886fe2a4b7a5513635483f88e7b5f"
+  },
+  "target_tested": false,
+  "toolchain": "go1.27.5"
+}

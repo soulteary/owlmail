@@ -10,6 +10,18 @@
 - **Native delivery.** Phorge commits mail and `metamta_gorgeoutbox` together → worker relays to taskqueue → `GorgeMailDeliveryWorker` prepares a snapshot via Conduit → `GorgeMailSubmitWorker` checks recipient authorization and silent mode → mailer records `gorge_mail_delivery` and `gorge_mail_attempt` and submits over SMTP. The worker applies increasing result revisions to PHP. A separate projector retries pending updates. Correlate each stage by `deliveryID` and verify the actual inbox copy separately. See the [native protocol](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/docs/modules/mailer.md#L161-L198).
 - **Template limits.** The Phorge [production overlay](https://github.com/soulteary/phorge/blob/e2eab00eb21ee9ff04b66b27ea835673f3e6027b/docker-compose.production.yml#L111-L133) migrates in `legacy` before a mail configuration job publishes `native`. Check the effective producer configuration. The Gorge [demo](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/deploy/compose/demo/docker-compose.demo.yml#L210-L230) uses unauthenticated plaintext SMTP. Exclude that route from multiuser deployments. Record [scheduled triggers](https://github.com/soulteary/gorge/blob/e9ca3b7af2cc8914207fc22ffb499f5069d3364c/docs/modules/scheduler.md#L1-L15) separately from mail consumption.
 
+## T16.0 · Compare the lab and the mock
+
+Run `python3 -B tests/multiuser/preflight/inventory_mock.py` at the repository root. [The inventory](inventory_mock.py) checks the reviewed lab files, then reconciles the [rotated routes](identity.md) with the existing offline ledger. In `tasks["T16.0"]`, compare the three separate scopes.
+
+| Field | Interpretation |
+|---|---|
+| `u2` | The lab used `legacy` and scripted SQL workers. It did not exercise the deployed native ledger. |
+| `simulation` | SIM-01 models `native` with a single primary and a single TLS backend. The two active routes received four business notifications each under `explicit-history`. Counts exclude the older invitation, To/Cc control and comparison policy. |
+| `target` | The effective delivery mode is unknown (`null`). No target investigation, approval or scheduled migration took place. |
+
+Use `conditional_work` only for confirmed gaps. N01 covers migrations and the outbox. N02 covers automatic consumers, leases and Conduit. N03 covers the ledger, projection and sole TLS destination. N04 covers monitoring and cutover. If the target only has `legacy`, record `T16.0.native_gap` and update the inventory after integration. If `native` is already in use, verify its actual operation before scheduling T16.1. Neither the lab nor the simulation schedules any of these tasks.
+
 ## T16.1 · SIM-Orchard single-message rehearsal
 
 From the repository root run `python3 -B tests/multiuser/preflight/rehearse.py`. The [model](delivery_mock.py) accepts only [SIM-01](mock.json) and the two fictional routes verified in the identity step. It follows the U0 `native` contract without starting upstream services or opening HTTP, SMTP or TLS connections. This exercise provides no target acceptance evidence.

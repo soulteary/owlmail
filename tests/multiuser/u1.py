@@ -55,6 +55,8 @@ def archive(root, files):
 
 
 class Lab:
+    policies = ("explicit", "verified")
+
     def __init__(self, lab, overlays=(), variables=None):
         self.lab = lab
         self.project = json.loads((lab / "prepared.json").read_text())["project"]
@@ -123,8 +125,14 @@ class Lab:
 
         self.browser("identity.cjs", phases, on_phase)
 
+    def browser_source(self, script):
+        # Keep the pinned SIM-01 login client unchanged. Select the matrix
+        # before evaluating the suite in its isolated browser process.
+        bootstrap = "policies.splice(0, policies.length, ..." + json.dumps(self.policies) + ");"
+        return "\n".join(((HERE / "browser.cjs").read_text(), bootstrap, (HERE / script).read_text()))
+
     def browser(self, script, phases, on_phase):
-        source = (HERE / "browser.cjs").read_text() + "\n" + (HERE / script).read_text()
+        source = self.browser_source(script)
         name = self.project + "-browser"
         command = ["docker", "run", "--rm", "-i", "--name", name, "--network", self.networks[0],
                    "--network", self.networks[1], "--security-opt", "no-new-privileges",

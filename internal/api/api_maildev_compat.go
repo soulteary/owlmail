@@ -18,7 +18,11 @@ import (
 
 var mailDevRelayAddress = regexp.MustCompile(`^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}(\.[0-9]{1,3}){3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$`)
 
-const mailDevRelayTimeout = 30 * time.Second
+const (
+	mailDevRelayTimeout         = 30 * time.Second
+	mailDevRelayResultHeader    = "X-OwlMail-Relay-Result"
+	mailDevDeleteConflictHeader = "X-OwlMail-Delete-Conflict"
+)
 
 // setupMailDevRESTCompatRoutes registers only the current MailDev /api REST
 // surface. It intentionally does not register a Socket.IO endpoint.
@@ -158,7 +162,7 @@ func (api *API) mailDevDeleteEmail(c fiber.Ctx) error {
 	}
 	err := api.mailServer.DeleteEmailProtected(api.relayService, id, false)
 	if errors.Is(err, relay.ErrSourceInUse) || errors.Is(err, mailserver.ErrEmailSourceInUse) {
-		return mailDevError(c, http.StatusConflict, "Email has a pending relay job")
+		return mailDevDeleteConflict(c, "Email has a pending relay job")
 	}
 	if err != nil {
 		return mailDevError(c, http.StatusInternalServerError, err.Error())
@@ -198,7 +202,7 @@ func (api *API) mailDevDeleteEmails(c fiber.Ctx) error {
 		return nil
 	})
 	if errors.Is(err, relay.ErrSourceInUse) || errors.Is(err, mailserver.ErrEmailSourceInUse) {
-		return mailDevError(c, http.StatusConflict, "Email has a pending relay job")
+		return mailDevDeleteConflict(c, "Email has a pending relay job")
 	}
 	if err != nil {
 		return mailDevError(c, http.StatusInternalServerError, err.Error())
@@ -209,12 +213,19 @@ func (api *API) mailDevDeleteEmails(c fiber.Ctx) error {
 func (api *API) mailDevDeleteAllEmails(c fiber.Ctx) error {
 	err := api.relayService.ProtectSourceDeletion(nil, api.mailServer.DeleteAllEmail)
 	if errors.Is(err, relay.ErrSourceInUse) || errors.Is(err, mailserver.ErrEmailSourceInUse) {
-		return mailDevError(c, http.StatusConflict, "An email has a pending relay job")
+		return mailDevDeleteConflict(c, "An email has a pending relay job")
 	}
 	if err != nil {
 		return mailDevError(c, http.StatusInternalServerError, err.Error())
 	}
 	return c.JSON(true)
+}
+
+// Preserve the legacy body. A source reader or an unavailable persistence
+// guard can also block deletion, even when no relay job is visible.
+func mailDevDeleteConflict(c fiber.Ctx, message string) error {
+	c.Set(mailDevDeleteConflictHeader, "source_protected")
+	return mailDevError(c, http.StatusConflict, message)
 }
 
 func (api *API) mailDevReadAllEmails(c fiber.Ctx) error {
@@ -311,15 +322,31 @@ func (api *API) mailDevRelayEmail(c fiber.Ctx) error {
 	}
 	job, err := api.relayService.Submit(relay.Request{EmailID: id, RelayTo: relayTo, Origin: "maildev"})
 	if err != nil {
+		if errors.Is(err, relay.ErrAlreadyPending) {
+			c.Set(mailDevRelayResultHeader, "already_pending")
+		}
 		return mailDevError(c, http.StatusInternalServerError, err.Error())
 	}
 	c.Set(fiber.HeaderLocation, api.route("/api/v1/relay-jobs/"+job.ID))
 	c.Set("X-OwlMail-Relay-Job-ID", job.ID)
 	ctx, cancel := context.WithTimeout(c.RequestCtx(), mailDevRelayTimeout)
 	defer cancel()
-	if _, err := api.relayService.Wait(ctx, job.ID); err != nil {
+	observed, err := api.relayService.Wait(ctx, job.ID)
+	return mailDevRelayResponse(c, observed, err)
+}
+
+// A timed-out waiter leaves its job running. Keep the MailDev JSON shape
+// and direct callers to the original Location instead of replaying the POST.
+func mailDevRelayResponse(c fiber.Ctx, observed relay.Job, err error) error {
+	if err != nil {
+		result := "unconfirmed"
+		if observed.Status == relay.Failed {
+			result = relay.Failed
+		}
+		c.Set(mailDevRelayResultHeader, result)
 		return mailDevError(c, http.StatusInternalServerError, err.Error())
 	}
+	c.Set(mailDevRelayResultHeader, relay.Succeeded)
 	return c.JSON(true)
 }
 

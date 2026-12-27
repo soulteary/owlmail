@@ -2,8 +2,8 @@
 
 By default, an agent can wait for delivery, inspect a message and extract
 a verification code or link through seven read-only MCP tools. This workflow
-works with [OwlMail 0.16.0](./Release-0.16.0.md) and the current checkout.
-OwlMail 0.16.0 also offers four optional tools over authenticated HTTP.
+works with [OwlMail 0.17.0](./Release-0.17.0.md) and the current checkout.
+OwlMail 0.17.0 also offers four optional tools over authenticated HTTP.
 The [0.11.1 release notes](./Release-0.11.1.md) document the addition of
 delivery cursors and test-run filters to both MCP transports.
 
@@ -16,7 +16,7 @@ invoice metadata, a normal timeout and the final unread state.
 
 | Transport | Use when | Security boundary |
 |---|---|---|
-| Streamable HTTP | OwlMail is already running beside the application or in CI | Shares the Web listener, HTTPS, Basic Auth, and base path |
+| Streamable HTTP | OwlMail is already running beside the application or in CI | Shares the Web listener, HTTPS and base path. Use Web authentication or a per-client Bearer token |
 | stdio | A local agent can launch the OwlMail binary and read an existing mail directory | Opens no listener; protocol uses stdout and logs use stderr |
 
 ### Streamable HTTP
@@ -50,6 +50,16 @@ non-local endpoint.
 The directory must already exist. The bridge rescans committed EML files every
 500 ms and never performs recovery, migration, quarantine, relay, webhooks, or
 retention cleanup.
+
+## Give two agents different permissions
+
+For a shared test mailbox, run the [two-agent example](../../examples/testing/mcp/README.md).
+It grants `list_emails` and `check_email` to the checker, and `get_email` and
+`mark_email_read` to the triage client. Each sends its own Bearer token.
+Configure `-mcp-clients-file` and enable the required extra tools at the
+instance level. Check `tools/list` with each client after restarting.
+A read flag changed by one client is visible to the other. For private
+mailboxes, run separate instances. See the [client policy](MCP-Reference.md).
 
 ## Reliable agent workflow
 
@@ -111,14 +121,14 @@ exercises both `2026-07-28` and `2025-11-25` and includes a terminal review.
 
 The client collects confirmation. The server can act on any permitted call
 with an explicit boolean `false`. A preview grants no reservation. Remove
-the extra tools and restart to revoke them. This cannot restore deleted
+the grants and the extra tools, then restart to revoke them. This cannot restore deleted
 messages. Keep run-wide cleanup in the outer test harness.
 
 ## Guardrails
 
 - MCP is disabled by default.
 - The seven default tools are closed-world, read-only, idempotent and
-  non-destructive. The optional write tools share the instance's Web credentials.
+  non-destructive. Clients without a policy share the instance's Web authentication settings.
 - `wait_for_email` is event-driven, limited to 120 seconds, four concurrent
   calls per legacy or stdio session, and 64 per process. Modern HTTP requests
   have independent quota scopes; cursor waits also use the mailbox wait quota.

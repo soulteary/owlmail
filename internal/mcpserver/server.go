@@ -14,6 +14,7 @@ import (
 
 	"github.com/emersion/go-message/mail"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/soulteary/owlmail/internal/config"
 	"github.com/soulteary/owlmail/internal/mailserver"
 	"github.com/soulteary/owlmail/internal/types"
 	"github.com/soulteary/version-kit/v4"
@@ -49,8 +50,8 @@ type Service struct {
 	mailbox         *mailserver.MailServer
 	server          *mcp.Server
 	httpOnly        bool
-	legacyHandler   *mcp.StreamableHTTPHandler
-	modernHandler   *mcp.StreamableHTTPHandler
+	defaultEndpoint endpoint
+	clients         clientEndpoints
 	sessionTimeout  time.Duration
 	shutdownTimeout time.Duration
 	maxWaitTimeout  time.Duration
@@ -59,7 +60,7 @@ type Service struct {
 
 	mu        sync.Mutex
 	closing   bool
-	sessions  map[string]*time.Timer
+	sessions  map[sessionKey]*time.Timer
 	requests  sync.WaitGroup
 	closeOnce sync.Once
 	closeErr  error
@@ -73,8 +74,9 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 	if mailbox.RequiresOwnership() {
 		return nil, fmt.Errorf("MCP is unavailable in multiuser mode")
 	}
-	if mailbox.IsReadOnly() && len(options.ExtraTools.names) > 0 {
-		return nil, fmt.Errorf("MCP extra tools are unavailable to read-only directory observers")
+	httpOnly := len(options.ExtraTools.names) > 0 || len(options.ExtraTools.clients) > 0
+	if mailbox.IsReadOnly() && httpOnly {
+		return nil, fmt.Errorf("MCP extra tools and client policies are unavailable to read-only directory observers")
 	}
 	if options.SessionTimeout <= 0 {
 		return nil, fmt.Errorf("MCP session timeout must be positive")
@@ -107,14 +109,33 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 
 	service := &Service{
 		mailbox:         mailbox,
-		httpOnly:        len(options.ExtraTools.names) != 0,
+		httpOnly:        httpOnly,
 		sessionTimeout:  options.SessionTimeout,
 		shutdownTimeout: options.ShutdownTimeout,
 		maxWaitTimeout:  options.MaxWaitTimeout,
 		webBaseURL:      webBaseURL,
-		sessions:        make(map[string]*time.Timer),
+		sessions:        make(map[sessionKey]*time.Timer),
 	}
 	service.waiters = newWaiterHub(options.MaxWaiters, options.MaxWaitersPerSession)
+	if clients := options.ExtraTools.clients; len(clients) > 0 {
+		service.clients = make(clientEndpoints, len(clients))
+		for _, client := range clients {
+			_, ep := service.newEndpoint(options.ExtraTools.forClient(client), client)
+			service.clients[client.TokenHash] = ep
+		}
+	} else {
+		service.server, service.defaultEndpoint = service.newEndpoint(options.ExtraTools, config.MCPClient{})
+	}
+	// One bounded dispatcher is enough: notify only snapshots the bounded waiter
+	// set, evaluates filters, and publishes an ID to buffered result channels.
+	if err := mailbox.OnWithConcurrency("new", 1, service.waiters.notify); err != nil {
+		return nil, fmt.Errorf("register MCP new-email listener: %w", err)
+	}
+	return service, nil
+}
+
+func (service *Service) newEndpoint(extras ExtraTools, client config.MCPClient) (*mcp.Server, endpoint) {
+	mailbox := service.mailbox
 	implementationVersion := version.Default().Version
 	if implementationVersion == "" {
 		implementationVersion = "development"
@@ -124,42 +145,39 @@ func New(mailbox *mailserver.MailServer, options Options) (*Service, error) {
 		Version: implementationVersion,
 	}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{},
-		Instructions: options.ExtraTools.instructions(),
+		Instructions: extras.instructions(),
 		GetSessionID: rand.Text,
 	})
-	registerTools(server, mailbox, service)
-	options.ExtraTools.register(server, mailbox)
-	registerResources(server, mailbox, service)
-	registerPrompts(server, service)
-	service.server = server
-	// One bounded dispatcher is enough: notify only snapshots the bounded waiter
-	// set, evaluates filters, and publishes an ID to buffered result channels.
-	if err := mailbox.OnWithConcurrency("new", 1, service.waiters.notify); err != nil {
-		return nil, fmt.Errorf("register MCP new-email listener: %w", err)
+	registerTools(server, mailbox, service, client.Tools)
+	extras.register(server, mailbox)
+	registerResources(server, mailbox, service, client.Tools)
+	registerPrompts(server, service, client.Tools)
+	if client.ID != "" {
+		bindClient(server, client)
 	}
 	getServer := func(*http.Request) *mcp.Server {
 		return server
 	}
-	service.legacyHandler = mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
+	legacy := mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
 		JSONResponse:   true,
-		SessionTimeout: options.SessionTimeout,
+		SessionTimeout: service.sessionTimeout,
 	})
-	service.modernHandler = mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
+	modern := mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
 		JSONResponse:                 true,
 		Stateless:                    true,
 		PropagateRequestCancellation: true,
 	})
-	return service, nil
+	return server, endpoint{legacy: legacy, modern: modern}
 }
 
 // RunStdio serves the same read-only tools, resources, and prompts over the
 // official MCP stdio transport until the context is canceled or stdin closes.
 func (service *Service) RunStdio(ctx context.Context) error {
+	if service != nil && service.httpOnly {
+		return fmt.Errorf("MCP extra tools and client policies require the authenticated HTTP transport")
+	}
 	if service == nil || service.server == nil {
 		return fmt.Errorf("MCP service is not initialized")
-	}
-	if service.httpOnly {
-		return fmt.Errorf("MCP extra tools require the authenticated HTTP transport")
 	}
 	return service.server.Run(ctx, &mcp.StdioTransport{})
 }
@@ -168,8 +186,27 @@ func (service *Service) RunStdio(ctx context.Context) error {
 // 2026-07-28 requests carry their version on every request and are stateless;
 // legacy clients retain their initialize handshake and server-side session.
 func (service *Service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	handler, legacy := service.handlerForRequest(request)
-	if !service.beginRequest(writer, request, legacy) {
+	if service.UsesMCPClientAuth() {
+		writer.Header().Set("Cache-Control", "no-store")
+	}
+	ep, ok := service.endpointFor(request)
+	if !ok {
+		writer.Header().Set("WWW-Authenticate", "Bearer")
+		http.Error(writer, "MCP client authentication required", http.StatusUnauthorized)
+		return
+	}
+	if service.UsesMCPClientAuth() {
+		// The SDK only needs the selected endpoint. Keep the credential out of request metadata.
+		request = request.Clone(request.Context())
+		request.Header.Del("Authorization")
+	}
+	handler := ep.legacy
+	legacy := request.Header.Get(protocolVersionHeader) < modernProtocolVersion
+	if !legacy {
+		handler = ep.modern
+	}
+	key := sessionKey{handler: handler, id: request.Header.Get("Mcp-Session-Id")}
+	if !service.beginRequest(writer, request, key, legacy) {
 		return
 	}
 	defer service.requests.Done()
@@ -177,18 +214,11 @@ func (service *Service) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 	response := &statusWriter{ResponseWriter: writer}
 	handler.ServeHTTP(response, request)
 	if legacy {
-		service.finishRequest(request, response.Header().Get("Mcp-Session-Id"), response.statusCode())
+		service.finishRequest(request, key, response.Header().Get("Mcp-Session-Id"), response.statusCode())
 	}
 }
 
-func (service *Service) handlerForRequest(request *http.Request) (*mcp.StreamableHTTPHandler, bool) {
-	if request.Header.Get(protocolVersionHeader) >= modernProtocolVersion {
-		return service.modernHandler, false
-	}
-	return service.legacyHandler, true
-}
-
-func (service *Service) beginRequest(writer http.ResponseWriter, request *http.Request, legacy bool) bool {
+func (service *Service) beginRequest(writer http.ResponseWriter, request *http.Request, key sessionKey, legacy bool) bool {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	if service.closing {
@@ -197,78 +227,80 @@ func (service *Service) beginRequest(writer http.ResponseWriter, request *http.R
 	}
 	service.requests.Add(1)
 	if legacy && request.Method == http.MethodPost {
-		if timer := service.sessions[request.Header.Get("Mcp-Session-Id")]; timer != nil {
+		if timer := service.sessions[key]; timer != nil {
 			timer.Stop()
 		}
 	}
 	return true
 }
 
-func (service *Service) finishRequest(request *http.Request, responseSessionID string, status int) {
-	sessionID := request.Header.Get("Mcp-Session-Id")
-	if sessionID == "" {
-		sessionID = responseSessionID
+func (service *Service) finishRequest(request *http.Request, key sessionKey, responseSessionID string, status int) {
+	if key.id == "" {
+		key.id = responseSessionID
 	}
-	if sessionID == "" {
+	if key.id == "" {
 		return
 	}
 	if request.Method == http.MethodDelete || status == http.StatusNotFound {
-		service.forgetSession(sessionID)
+		service.forgetSession(key)
 		return
 	}
 	if request.Method == http.MethodPost && status < http.StatusBadRequest {
-		service.rememberSession(sessionID)
+		service.rememberSession(key)
 	}
 }
 
-func (service *Service) rememberSession(sessionID string) {
-	if sessionID == "" {
+func (service *Service) rememberSession(key sessionKey) {
+	if key.id == "" {
 		return
 	}
 	service.mu.Lock()
-	if previous := service.sessions[sessionID]; previous != nil {
+	if previous := service.sessions[key]; previous != nil {
 		previous.Stop()
 	}
 	if service.closing {
 		service.mu.Unlock()
-		service.terminateSession(sessionID)
+		service.terminateSession(key)
 		return
 	}
-	service.sessions[sessionID] = time.AfterFunc(service.sessionTimeout, func() {
-		service.forgetSession(sessionID)
+	service.sessions[key] = time.AfterFunc(service.sessionTimeout, func() {
+		service.forgetSession(key)
 	})
 	service.mu.Unlock()
 }
 
-func (service *Service) forgetSession(sessionID string) {
+func (service *Service) forgetSession(key sessionKey) {
 	service.mu.Lock()
-	if timer := service.sessions[sessionID]; timer != nil {
+	timer := service.sessions[key]
+	if timer != nil {
 		timer.Stop()
 	}
-	delete(service.sessions, sessionID)
+	delete(service.sessions, key)
 	service.mu.Unlock()
-	service.waiters.cancelSession(sessionID)
+	if timer != nil {
+		service.waiters.cancelSession(key.id)
+	}
 }
 
-func (service *Service) sessionIDs() []string {
+func (service *Service) sessionIDs() []sessionKey {
 	service.mu.Lock()
 	defer service.mu.Unlock()
-	ids := make([]string, 0, len(service.sessions))
-	for sessionID, timer := range service.sessions {
+	ids := make([]sessionKey, 0, len(service.sessions))
+	for key, timer := range service.sessions {
 		timer.Stop()
-		ids = append(ids, sessionID)
+		ids = append(ids, key)
 	}
 	return ids
 }
 
-func (service *Service) terminateSession(sessionID string) {
+func (service *Service) terminateSession(key sessionKey) {
 	request, err := http.NewRequest(http.MethodDelete, "http://owlmail.invalid/mcp", nil)
 	if err != nil {
 		return
 	}
-	request.Header.Set("Mcp-Session-Id", sessionID)
-	service.legacyHandler.ServeHTTP(&discardResponseWriter{header: make(http.Header)}, request)
-	service.forgetSession(sessionID)
+	request.Header.Set("Mcp-Session-Id", key.id)
+	key.handler.ServeHTTP(&discardResponseWriter{header: make(http.Header)}, request)
+	service.forgetSession(key)
 }
 
 // Close rejects new work, terminates active sessions, and waits for in-flight
@@ -452,14 +484,14 @@ type listAttachmentsOutput struct {
 	Attachments []attachment `json:"attachments"`
 }
 
-func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *Service) {
+func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *Service, access toolAccess) {
 	annotations := &mcp.ToolAnnotations{
 		ReadOnlyHint:    true,
 		IdempotentHint:  true,
 		DestructiveHint: boolPointer(false),
 		OpenWorldHint:   boolPointer(false),
 	}
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "list_emails",
 		Description: "List compact email summaries without full HTML, headers, source, or attachment content.",
 		Annotations: annotations,
@@ -472,7 +504,7 @@ func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *
 		emails, total := mailbox.QueryEmailPreviews(query)
 		return nil, emailPage{Cursor: cursor, Total: total, Offset: query.Offset, Limit: query.Limit, Emails: service.makeSummaries(emails)}, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "search_emails",
 		Description: "Search compact email summaries by subject and body text with optional mailbox filters.",
 		Annotations: annotations,
@@ -488,7 +520,7 @@ func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *
 		emails, total := mailbox.QueryEmailPreviews(query)
 		return nil, emailPage{Cursor: cursor, Total: total, Offset: query.Offset, Limit: query.Limit, Emails: service.makeSummaries(emails)}, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "get_email",
 		Description: "Get one detached email snapshot. Sanitized HTML is omitted unless include_html is explicitly true.",
 		Annotations: annotations,
@@ -501,7 +533,7 @@ func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *
 		detail.WebURL = service.webURL(email.ID)
 		return nil, getEmailOutput{Email: detail}, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "get_email_source",
 		Description: "Read the original RFC 5322 source as lossless base64. max_bytes limits decoded source bytes; attachment payloads may exist inside the raw source.",
 		Annotations: annotations,
@@ -529,7 +561,7 @@ func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *
 			Truncated:     truncated,
 		}, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
+	addBaseTool(server, access, &mcp.Tool{
 		Name:        "list_attachments",
 		Description: "List attachment metadata only. This tool never returns attachment bytes.",
 		Annotations: annotations,
@@ -554,7 +586,7 @@ func registerTools(server *mcp.Server, mailbox *mailserver.MailServer, service *
 		})
 		return nil, listAttachmentsOutput{ID: input.ID, Attachments: attachments}, nil
 	})
-	registerWorkflowTools(server, mailbox, service, annotations)
+	registerWorkflowTools(server, mailbox, service, annotations, access)
 }
 
 func makeEmailQuery(input emailQueryInput, text string) (mailserver.EmailQuery, error) {

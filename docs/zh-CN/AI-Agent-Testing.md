@@ -1,8 +1,8 @@
 # AI Agent 测试
 
 Agent 默认使用七个只读 MCP 工具等待投递、检查邮件、提取验证码或链接。
-此流程适用于 [OwlMail 0.16.0](./Release-0.16.0.md) 和当前源码。
-OwlMail 0.16.0 还允许在带认证的 HTTP 实例上单独启用四个扩展工具。
+此流程适用于 [OwlMail 0.17.0](./Release-0.17.0.md) 和当前源码。
+OwlMail 0.17.0 还允许在带认证的 HTTP 实例上单独启用四个扩展工具。
 [0.11.1 发布说明](./Release-0.11.1.md) 记录了两种 MCP 传输方式的投递游标与批次筛选功能。
 
 [Go SDK 示例](../../examples/testing/mcp/README.zh-CN.md)使用编译好的 OwlMail
@@ -13,7 +13,7 @@ OwlMail 0.16.0 还允许在带认证的 HTTP 实例上单独启用四个扩展�
 
 | Transport | 使用场景 | 安全边界 |
 |---|---|---|
-| Streamable HTTP | OwlMail 已与应用一起运行或位于 CI 中 | 复用 Web 监听器、HTTPS、Basic Auth 与 base path |
+| Streamable HTTP | OwlMail 已与应用一起运行或位于 CI 中 | 复用 Web 监听器、HTTPS 与基础路径，可选择 Web 认证或各客户端独立的 Bearer 令牌 |
 | stdio | 本地 Agent 可以启动 OwlMail 二进制并读取已有邮件目录 | 不开放监听器；协议走 stdout，日志走 stderr |
 
 ### Streamable HTTP
@@ -45,6 +45,13 @@ HTTPS 与网络访问控制。同一端点会自动协商现代无状态 `2026-0
 
 目录必须已存在。bridge 每 500 ms 扫描已提交 EML，不执行恢复、迁移、隔离、Relay、
 Webhook 或保留策略清理。
+
+## 让两个 Agent 分工
+
+运行[双客户端示例](../../examples/testing/mcp/README.zh-CN.md)，让检查端只使用 `list_emails` 和 `check_email`，
+处理端只使用 `get_email` 和 `mark_email_read`。两个客户端分别使用各自的 Bearer 令牌。
+通过 `-mcp-clients-file` 配置[客户端授权](MCP-Reference.md)，并在实例上启用需要的扩展工具。
+重启后分别核对 `tools/list`。一方标记已读，另一方也能看到变化。需要隔离邮件时，请分别运行实例。
 
 ## 推荐：使用投递 cursor
 
@@ -96,12 +103,12 @@ Webhook 或保留策略清理。
   Relay 占用，遇到错误时停止，先复查状态再决定是否重试。
 
 确认由客户端负责。获准使用删除工具的调用方只要显式传入布尔值 `false` 就能请求执行。
-预览不锁定邮件。移除扩展配置并重启可撤销权限，无法恢复已删除的邮件。按批次清理由外层测试程序负责。
+预览不锁定邮件。移除客户端授权及对应的扩展配置并重启可撤销权限，无法恢复已删除的邮件。按批次清理由外层测试程序负责。
 
 ## 防护边界
 
 - MCP 默认关闭。
-- 默认七项工具为封闭世界、只读、幂等且非破坏性。可选写工具共享该实例的 Web 凭据。
+- 默认七项工具为封闭世界、只读、幂等且非破坏性。未配置客户端策略时，所有客户端复用实例的 Web 认证设置。
 - HTTP `wait_for_email` 使用投递事件；stdio 的新邮件可见性依赖约 500 ms 一次的目录扫描。
   最长等待 120 秒；旧版或 stdio 会话最多 4 个，现代
   HTTP 请求使用独立配额范围；全进程最多 64 个。cursor 等待还共用邮箱 wait 配额。

@@ -1,17 +1,72 @@
 # MCP reference
 
-OwlMail **0.16.0** exposes seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`. These tools support cursor-aware delivery waits and test-run selectors.
+OwlMail **0.17.0** defaults to seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`. These tools support cursor-aware delivery waits and test-run selectors.
 
 ## Transports
 
 | Mode | Enable or launch | Endpoint and behavior |
 |---|---|---|
-| HTTP | `-mcp-enabled` or `OWLMAIL_MCP_ENABLED=true` | `/mcp` or `<base-pathname>/mcp`; modern stateless and legacy stateful clients share Web Basic Auth and HTTPS |
+| HTTP | `-mcp-enabled` or `OWLMAIL_MCP_ENABLED=true` | `/mcp` or `<base-pathname>/mcp`; modern and legacy clients use Web authentication by default or per-client Bearer tokens |
 | stdio | `owlmail mcp-stdio -mail-directory DIR` | Reads committed EML files from an existing directory; protocol on stdout, logs on stderr |
+
+## Per-client HTTP authorization
+
+Use `-mcp-clients-file PATH`, `OWLMAIL_MCP_CLIENTS_FILE` or the flat configuration key `mcp-clients-file` to give each Agent a separate Bearer token and an exact tool list. Without a file, HTTP MCP retains the shared Web authentication settings and instance-wide tool list. A Web password may also grant REST access.
+
+**Clients still share the standalone mailbox and process-wide wait limit.** Tool permissions apply to every message. Neither `recipient` nor `run_id` limits which data a client can access. Use separate instances for separate mailboxes. Even without `get_attachment`, `get_email_source` can return attachment data.
+
+### Two Agents on one test instance
+
+The example gives `watch` access to summaries and delivery waits. Give `review` a message ID to inspect and mark it read. Neither client can delete mail. On a trusted operator machine, run this once to create a private directory. It stops if the directory already exists.
+
+```sh
+python3 - <<'PY'
+import hashlib, json, os, secrets
+from pathlib import Path
+
+os.umask(0o077)
+folder = Path.home() / ".owlmail-clients"
+folder.mkdir(mode=0o700)
+clients = []
+for name, tools in [
+    ("watch", ["list_emails", "wait_for_email"]),
+    ("review", ["get_email", "mark_email_read"]),
+]:
+    token = "omcp_" + secrets.token_hex(32)
+    (folder / f"{name}.token").write_text(token, encoding="ascii")
+    digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+    clients.append({"id": name, "token_sha256": digest, "tools": tools})
+(folder / "clients.json").write_text(json.dumps({"clients": clients}), encoding="utf-8")
+PY
+```
+
+Keep the token files in separate client secret stores. Give each Agent only its own token. The server needs only `clients.json` and its own Web credentials. Keep tokens out of prompts, source control and logs. Set `OWLMAIL_WEB_PASSWORD` in the service environment and stop any previous instance using `./mail` before starting this example.
+
+```sh
+OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail -mcp-extra-tools mark_email_read -mcp-clients-file "$HOME/.owlmail-clients/clients.json"
+```
+
+Configure each client to send `Authorization: Bearer <token>` on every MCP `POST`, `GET` and `DELETE`. Use HTTPS for remote connections. Invalid or missing credentials, including Web Basic Auth, receive `401` after the Origin check. Web and REST keep their own authentication. Each token selects a separate legacy session store and tool catalog in both protocol versions. Client-supplied `clientInfo` has no effect on permissions.
+
+### Policy rules
+
+- Require standalone mode, `-mcp-enabled`, the Web listener, explicit Web username and password, and both Web and MCP Origin checks. Startup and `doctor` reject an unreadable or invalid file.
+- Supply a regular UTF-8 JSON file of at most 64 KiB with a single `clients` array of 1–64 objects. Only `id`, `token_sha256` and `tools` are accepted. Field names are case-sensitive and duplicate keys are rejected.
+- Use a unique, nonsecret `id` matching `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`. Successful mark-read calls and delete logs include this operator-assigned client label.
+- Prefix 32 random bytes encoded as 64 lowercase hex characters with `omcp_`. Send the entire token and store the lowercase SHA-256 digest of **all 69 ASCII characters, including the prefix, without a newline** in `token_sha256`. Duplicate digests are rejected. When a client file is enabled, the MCP token format is reserved and cannot be used as the Web password.
+- Specify every permitted tool in the nonempty `tools` array, including read-only tools. Unknown names, duplicates and wildcards fail validation. Extensions must also appear in `-mcp-extra-tools`. Discovery and direct calls enforce the same list.
+- To rotate or revoke a credential, replace the digest or remove that entry, run `doctor` with the same settings and restart. To revoke the last client, disable HTTP MCP and remove its policy and extensions. Removing the file option alone restores shared Web access.
+
+| Granted tools | Additional resources and prompts |
+|---|---|
+| `list_emails` | `owlmail://inbox` and `owlmail://stats` |
+| `get_email` | `owlmail://email/{id}` |
+| `wait_for_email` | `wait_for_delivery` |
+| `wait_for_email` and `get_email` | `registration_verification_email` and `password_reset_email` |
 
 ## Optional HTTP tools
 
-OwlMail 0.16.0 adds four independently selectable tools. `get_attachment` and `check_email` are read-only. `mark_email_read` and `delete_email` can change the mailbox. Select tools with `-mcp-extra-tools`. An empty list keeps the seven read-only defaults.
+HTTP supports four independently selectable tools. `get_attachment` and `check_email` are read-only. `mark_email_read` and `delete_email` can change the mailbox. Select tools with `-mcp-extra-tools`. An empty list disables all extensions.
 
 Set `OWLMAIL_WEB_PASSWORD` in your service environment and run the binary with a fixed username. Stop the previous instance first. Run this command from the same working directory to reuse `./mail` and add only the two inspection tools.
 
@@ -19,11 +74,11 @@ Set `OWLMAIL_WEB_PASSWORD` in your service environment and run the binary with a
 OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-user agent -web-ip 127.0.0.1 -ip 127.0.0.1 -mail-directory ./mail -mcp-extra-tools get_attachment,check_email
 ```
 
-The equivalent environment variable is `OWLMAIL_MCP_EXTRA_TOOLS`. Flat YAML and JSON files use the key `mcp-extra-tools`. Startup and `doctor` reject unknown, unavailable, duplicated or empty entries and wildcards. Remove the list and restart to revoke these tools.
+The equivalent environment variable is `OWLMAIL_MCP_EXTRA_TOOLS`. Flat YAML and JSON files use the key `mcp-extra-tools`. Startup and `doctor` reject unknown, unavailable, duplicated or empty entries and wildcards. To revoke these tools, remove them from any client policies and from this list, then restart.
 
-Only standalone HTTP MCP supports extra tools. Provide both Web credentials explicitly and leave Origin validation enabled for both Web and MCP. All authenticated clients of an instance share its tools. Web credentials may also grant REST access. Use an isolated instance or restrict the client to the MCP path. Use HTTPS or a trusted TLS proxy for remote access.
+Only standalone HTTP MCP supports extra tools. Provide both Web credentials explicitly and leave Origin validation enabled for both Web and MCP. Use a client policy to limit which Agent can use each extension. Use HTTPS or a trusted TLS proxy for remote access.
 
-The directory-based `mcp-stdio` command ignores an inherited `OWLMAIL_MCP_EXTRA_TOOLS` and rejects a nonempty explicit flag. It always opens a read-only mailbox with the seven default tools.
+The directory-based `mcp-stdio` command ignores inherited `OWLMAIL_MCP_EXTRA_TOOLS` and `OWLMAIL_MCP_CLIENTS_FILE` and rejects a nonempty explicit flag. It always opens a read-only mailbox with the seven default tools.
 
 ### get_attachment
 
@@ -72,7 +127,7 @@ versions. JSON-RPC remains version 2.0 in both eras.
 | Modern, often called “MCP 2.0” | `2026-07-28` | `server/discover`, per-request `_meta`, stateless `POST`; no protocol session, standalone `GET`, or session `DELETE` |
 | Legacy, often called “MCP 1.x” | `2025-11-25` and earlier supported revisions | `initialize` / `notifications/initialized`, stateful `POST`, optional standalone `GET`, and session `DELETE` |
 
-Both eras use the same HTTP path and tool catalog. Requests carrying
+Both eras use the same HTTP path and enforce the same client policy. Requests carrying
 `Mcp-Protocol-Version: 2026-07-28` use the modern handler; legacy initialization
 and session requests retain the existing stateful handler. The official SDK
 negotiates the highest mutually supported version. The stdio transport also
@@ -153,14 +208,14 @@ the tool list.
 ## Browser origin validation
 
 The HTTP endpoint validates the browser `Origin` header on every request,
-independently of Web Basic Auth. The specification requires this check for
+independently of authentication. The specification requires this check for
 local HTTP servers: without it any page a developer visits can read the test
 mailbox through `/mcp`, either directly when the deployment is unauthenticated
 or by re-binding an attacker-controlled hostname to the loopback address.
 
 | Request | Outcome |
 |---|---|
-| No `Origin` header | This guard permits the request; Basic Auth still applies when configured. Non-browser clients such as `curl` and MCP SDK HTTP clients typically omit it |
+| No `Origin` header | This guard permits the request; Basic or Bearer authentication still applies when configured. Non-browser clients such as `curl` and MCP SDK HTTP clients typically omit it |
 | `Origin` matching an OwlMail origin | Allowed. The configured Web host and the loopback names at the Web port, on the scheme this listener itself serves, plus `-web-external-url` when it is set |
 | `Origin` listed in `-mcp-allowed-origins` | Allowed. Comma-separated absolute `http` or `https` origins, added to the origins above rather than replacing them |
 | Any other `Origin` | `403` with a plain-text reason |
@@ -206,7 +261,7 @@ a shared cache cannot reuse one origin's outcome for another.
 
 A preflight `OPTIONS` from an allowed origin is answered with `204`, the
 `GET, POST, DELETE, OPTIONS` method list, the MCP request headers, and a
-ten-minute `Access-Control-Max-Age`. Basic Auth does not challenge it, because a
+ten-minute `Access-Control-Max-Age`. Authentication does not challenge it, because a
 preflight carries no credentials by design; a preflight from any other origin is
 still refused with `403` and no CORS headers.
 
@@ -230,4 +285,4 @@ Keep REST credentials for mailbox changes outside the agent when possible.
 
 For setup patterns see [AI agent testing](./AI-Agent-Testing.md). Operational
 timeouts, session cleanup, external URL validation, and stdio refresh behavior
-are covered in [Operations](./Operations.md#read-only-mcp-for-test-agents).
+are covered in [Operations](./Operations.md#mcp-for-test-agents).

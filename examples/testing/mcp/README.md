@@ -26,7 +26,7 @@ read-only tools.
 
 To check an existing trusted build, substitute its absolute executable path
 for `$scratch/owlmail` in the test command. The sample exercises the default
-tools documented for [OwlMail 0.16.0](../../../docs/en/MCP-Reference.md).
+tools documented for [OwlMail 0.17.0](../../../docs/en/MCP-Reference.md).
 Without `OWLMAIL_MCP_TEST_BINARY`, the live test skips. The
 [CI job](../../../.github/workflows/integration-examples.yml) builds the
 checkout and runs the same test with the Go race detector.
@@ -65,9 +65,9 @@ exercising an interactive agent's decisions.
 See the [agent guide](../../../docs/en/AI-Agent-Testing.md) and
 [delivery wait contract](../../../docs/en/Delivery-Waits-and-Test-Runs.md).
 
-## Optional HTTP actions in OwlMail 0.16.0
+## Optional HTTP actions in OwlMail 0.17.0
 
-Use OwlMail 0.16.0 or a trusted build with `-mcp-extra-tools`. The separate
+Use OwlMail 0.17.0 or a trusted build with `-mcp-extra-tools`. The separate
 `mcp-controlled` CI job runs [this client](controlled_test.go) against its own
 temporary mailboxes. It never connects to an existing service.
 
@@ -144,3 +144,19 @@ examples](../README.md) against the same candidate. Record the commit,
 binary digest, discovered tool names, case results, elapsed time and
 sanitized errors. Keep mailbox data, credentials and attachment bytes out
 of logs. Record terminal decisions separately from any model evaluation.
+
+## Two agents sharing one mailbox
+
+Run the [two-client example](clients_test.go) with a local 0.17.0 build. The test chooses loopback ports and creates a temporary `-mcp-clients-file` containing only the digests of two random tokens and their client policies. Agents receive no Web credentials.
+
+- `checker` uses `list_emails` and `check_email`. A direct attempt to mark the message as read is refused and the mail remains unread.
+- `triage` uses `get_email` and `mark_email_read` for the same synthetic ID. The test operator checks the outcome independently over REST.
+
+The sessions coexist on a shared inbox. The test runs with both `2026-07-28` and `2025-11-25`. Only tool permissions differ. Run the commands from the repository root.
+
+```bash
+work="$(mktemp -d)"
+go build -mod=readonly -o "$work/owlmail" ./cmd/owlmail
+OWLMAIL_MCP_CONTROL_BINARY="$work/owlmail" \
+  go test -race -count=1 -timeout=90s -run '^TestIndependentAgents$' -v ./examples/testing/mcp
+```

@@ -12,7 +12,7 @@ cannot add custom headers.
 docker run --rm -d --name owlmail-test \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 
 for attempt in $(seq 1 30); do
   if curl --fail --silent --connect-timeout 2 --max-time 3 \

@@ -2,7 +2,7 @@
 
 [한국어로 시작하기](../../README.ko.md) · [English](../en/Configuration-Reference.md) · [日本語](../ja/Configuration-Reference.md)
 
-[0.16.0](../en/Release-0.16.0.md)의 단독 실행을 기준으로 정리했습니다. 선택적 MCP 도구와 실험용 설정은 별도 표에 있습니다. 기본값 열의 `-`는 값이 지정되지 않았다는 뜻입니다.
+[0.17.0](../en/Release-0.17.0.md)의 단독 실행을 기준으로 정리했습니다. 선택적 MCP 도구와 실험용 설정은 별도 표에 있습니다. 기본값 열의 `-`는 값이 지정되지 않았다는 뜻입니다.
 
 ## 설정 우선순위
 
@@ -110,7 +110,8 @@
 
 | 인수 | 환경 변수 | 기본값 | 설명 |
 |---|---|---|---|
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.16.0에서는 인증된 HTTP MCP에서 개별적으로 활성화할 도구 이름을 쉼표로 구분합니다. `get_attachment`와 `check_email`은 읽기 전용입니다. `mark_email_read`와 `delete_email`은 메일함을 변경합니다. |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.17.0에서는 인증된 HTTP MCP에서 개별적으로 활성화할 도구 이름을 쉼표로 구분합니다. `get_attachment`와 `check_email`은 읽기 전용입니다. `mark_email_read`와 `delete_email`은 메일함을 변경합니다. |
+| `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | `mcp-clients-file`로 HTTP 에이전트마다 별도의 Bearer 토큰과 도구를 지정하세요. `/mcp`만 Basic 인증에서 Bearer 인증으로 바뀝니다. 메일함은 계속 공유됩니다. |
 
 `delete_email`은 기본적으로 삭제할 내용을 미리 보여 줍니다. 사용자에게 대상 ID를 표시하고 명시적으로 승인받은 후에만 같은 ID와 `dry_run: false`를 보냅니다. [MCP 세부 설정](../en/MCP-Reference.md#optional-http-tools)
 

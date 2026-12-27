@@ -1,6 +1,6 @@
 # 多人模式准备检查与离线模拟
 
-[English](README.md) · [身份与归属 T02.0](identity.zh-CN.md) · [通知链路 T16.0](delivery.zh-CN.md) · [制品与恢复 T17.0](release.zh-CN.md)
+[English](README.md) · [身份与归属 T02.0](identity.zh-CN.md) · [通知链路 T16.0](delivery.zh-CN.md) · [制品与恢复 T17.0](release.zh-CN.md) · [SIM-01 联合预演](../rehearsal/README.zh-CN.md)
 
 **先用虚构的 SIM-Orchard 走一遍。** 只需 Python 3.9+ 标准库。在 OwlMail 仓库根目录运行以下命令，无需服务、网络、容器、账号或现有邮件。
 
@@ -18,6 +18,25 @@ python3 -B tests/multiuser/preflight/demo.py
 | 一次只改变一个条件 | `blocked_controls` | 共用验证箱、复用主体 ID、仅 legacy、手动消费、缺账本、主库不一致、允许备用外发、构建可发布、恢复覆盖源，均被阻断 |
 
 模型在内存中序列化状态并校验摘要。真实登录、代理、地址冲突响应、调度与租约、SMTP、ICS 和存储性能由后续部署验收验证。模拟摘要来自测试文本。RPO 0 秒和 RTO 900 秒只是模拟目标。CI 只使用仓库内的示例与测试数据。
+
+## 第十七批 · 联合盘点
+
+在完整源码树中执行以下命令。第一条只核对身份与投递。第二条汇总五项准备工作，在临时目录复用 SIM-01 的恢复演练。两者都只使用固定模拟数据，支持 Python 3.9+，需要 SQLite 和 POSIX 文件权限。
+
+```sh
+python3 -B tests/multiuser/preflight/inventory_mock.py
+python3 -B tests/multiuser/preflight/batch17.py
+```
+
+| `tasks` | 结果怎么读 |
+|---|---|
+| P01 | [历史预演与目标索引](evidence.zh-CN.md)分开校验。三项历史结论均为 `not_signed`，目标证据只在受限位置登记 |
+| P02 | 不提供程序时为 `not_supplied`。按[双构建说明](../candidate/build-pair.zh-CN.md)使用 `--pair` 才核对四个本地程序，不会运行它们 |
+| T02.0 | [模拟归属](identity.zh-CN.md)为 A、B 各 2 封，另 3 封隔离。两条独立验信路径是模拟假设 |
+| T16.0 | [调度对照](delivery.zh-CN.md)区分 U2 的 `legacy`、模拟的 `native` 与未知的目标模式。N01–N04 仅在目标确有缺口时启用 |
+| T17.0 | [存储计划](release.zh-CN.md)记录模拟停写窗口、恢复目标、检查点及回退。两份历史文本和 P02 实物分别记录，均不代表目标制品已冻结 |
+
+成功只表示模拟核对完成。公开服务门禁保持关闭，报告不含目标凭据、授权或真人签名。
 
 ## T02.1、T16.1、T17.1 联合预演
 
@@ -75,7 +94,7 @@ go test -race -tags multiuser_rehearsal -count=1 -timeout=90s -run '^TestOrchard
 - **T16.2** 使用轮换后的新地址和两套空邮箱。每种策略首登前后各 3 个日历事件、4 封通知与 4 个 ICS。`explicit-history` 与仅供对照的 `verified-email` 在首登后分别可见 0/0、2/2 封。另加 To/Cc 对照信，A 读取并删除自己的共同事件副本再清理对照信，最终为 1/3、3/5。前者另有 4 封隔离历史。Python 校验 MIME、ICS、ZIP 和只读重开，Go 用临时存储与个人 API 复核可见范围和副本隔离。
 - **T16.3 至 T16.4** 在临时 SQLite 账本重放 12 条故障时间线。租约、退避、提交超时、观察期分别为模拟的 15、30、120、180 秒。3 笔 `unknown` 保留原状态，其中 2 笔有副本，1 笔确认未接收。任何补发需单独审批并关联新编号。额外的证据不足样本必须隔离并阻断。模拟停产后，仅新信切回 `legacy`，原有 4 笔仍由原生消费者和账本处理。
 - **T17.2 至 T17.3** 重验两份文本样本的摘要。它们不是程序或镜像。停写后在临时目录恢复 26 个文件，核对原 7 封归属、地址修订和投递检查点，重启与回退均使用独立副本。基础备份缺 60 秒。计入已核清、离线保留的 1 封新信和 1 条尝试记录，模拟 RPO 为 0 秒，RTO 为 720 秒。未导入增量，未实测目标介质。
-- **T17.4 至 T17.5** 从仓库读取版本、多人 OpenAPI、历史评审及配对版本。`tasks["T17.5"].decision` 必须为 `keep_public_gate_closed`。任一证据不符会非零退出。模拟不接受真实输入，未连接实际调度，未签认任何目标环境或制品，也不批准试点或发布。
+- **T17.4 至 T17.5** 使用[固定的 v0.16.0 摘要](sim-01.v0.16.0.json)复现历史决议 `keep_public_gate_closed`。当前源码和公开门禁由独立测试校验。预演不接受真实输入，未联调、签认或发布。
 
 ## 登记目标环境
 

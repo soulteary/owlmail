@@ -10,6 +10,20 @@
 - [U0 配置](../../../examples/multiuser/u0/compose.yaml)要求显式 ID。[生成器](../../../examples/multiuser/u0/prepare.py)设置代理白名单并创建两个合成身份。[U1 浏览器](../browser.cjs)用独立会话读取同一 Mailpit 邮件池。两人独立控权仍缺证据。
 - [U1 七封邮件矩阵](../README.zh-CN.md)覆盖双策略、换址和重分配。[候选复测](../Candidate-CLI.zh-CN.md)还完成进程重启。[省略声明的对照](../u1.py)只验证下游行为。目标部署的声明来源、过期与网络边界仍需实测。
 
+## T02.0 · 复核 SIM-01 身份盘点
+
+在仓库根目录执行 `python3 -B tests/multiuser/preflight/inventory_mock.py`。[离线盘点](inventory_mock.py)固定读取模拟清单，核对 U0 至 U2 的六份实验输入，并把[参与者记录](signoff.zh-CN.md)与[业务投递路由](delivery.zh-CN.md)逐项匹配。命令不接收参数，不读取部署记录，不连接服务。实验输入变化后须重新复核。
+
+查看 `tasks["T02.0"]` 中每位参与者的验信渠道和路由。两个独立的虚构验信渠道属于模拟假设，原 U1 实验共用 Mailpit。输出使用路由代号，省略邮箱地址。
+
+| 路由 | 原用途 | 重分配后 |
+|---|---|---|
+| `SIM-Route-A` | A 原址 | 仅未来投递归 B，修订号 4 |
+| `SIM-Route-A2` | A 新址 | 未来投递归 A，修订号 2 |
+| `SIM-Route-B` | B 原址 | 保持阻断，修订号 3，无未来收件人 |
+
+`explicit-history` 下 A、B 各保有两封，另三封历史信保持隔离。对照策略不产生目标权限。`target.status` 保持 `not_signed`，`approved_policies` 与 `human_signatures` 均为空。目标环境仍需下表所列独立控权证据。
+
 ## 目标环境登记
 
 按环境和批次关联受限记录。公开清单只填角色代号、版本、结论和证据编号。实际身份、地址、原始请求头、验证码、凭据和邮件留在受限环境。

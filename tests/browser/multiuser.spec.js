@@ -350,7 +350,14 @@ test('search during an active refresh runs the latest query with automatic refre
     await page.goto('/');
     await expect(page.locator('.email-item')).toHaveCount(2);
     await page.getByRole('button', { name: 'Auto refresh: on' }).click();
-    await context.addCookies([{name:'fixture-delay-ms',value:'500',url:'http://127.0.0.1:21180/'}]);
+    // Keep the refresh in flight until both searches have actually been entered.
+    // A fixed delay can expire before the second keypress on slower runners.
+    let releaseRefresh;
+    const pendingRefresh = new Promise(resolve => { releaseRefresh = resolve; });
+    await page.route(url => url.pathname === '/api/v1/emails/preview', async route => {
+        await pendingRefresh;
+        await route.continue();
+    }, { times: 1 });
     const requests = [];
     let active = 0, maximum = 0;
     page.on('request', r => { if (r.url().includes('/emails/preview')) {requests.push(r.url()); maximum=Math.max(maximum,++active);} });
@@ -358,10 +365,14 @@ test('search during an active refresh runs the latest query with automatic refre
     const started = page.waitForRequest(r => r.url().includes('/emails/preview'));
     await page.getByRole('button', {name:'Refresh',exact:true}).click();
     await started;
-    await page.locator('#searchInput').fill('missing');
-    await page.locator('#searchInput').press('Enter');
-    await page.locator('#searchInput').fill('wanted');
-    await page.locator('#searchInput').press('Enter');
+    try {
+        await page.locator('#searchInput').fill('missing');
+        await page.locator('#searchInput').press('Enter');
+        await page.locator('#searchInput').fill('wanted');
+        await page.locator('#searchInput').press('Enter');
+    } finally {
+        releaseRefresh();
+    }
     await expect(page.locator('.email-item')).toHaveCount(1);
     await expect(page.locator('.email-item')).toContainText('Queued wanted');
     expect(requests).toHaveLength(2);

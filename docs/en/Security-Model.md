@@ -18,7 +18,7 @@ mail client will render a preview identically.
 | SMTP 1025 | Listens locally; NO AUTH when both credentials are absent | Keep private; configure both credentials to require AUTH |
 | Web UI and API 1080 | Local listener; no Basic Auth when both Web credentials are absent; browser `Origin` validated | A browser page from another origin is refused; a client that sends no `Origin` is not. Use fixed credentials and HTTPS outside localhost, and name any extra browser origin with `-web-allowed-origins` |
 | Health probes | Unauthenticated | Reveal health only; browser origin checks can still reject cross-origin requests |
-| MCP | Disabled | HTTP shares Web authentication, TLS and the base path. It checks the browser `Origin` by default. Stdio reads one existing mail directory. |
+| MCP | Disabled | HTTP shares Web TLS and the base path. It uses Web authentication by default or per-client Bearer tokens. It checks the browser `Origin` by default. Stdio reads one existing mail directory. |
 | MailDev/MailCatcher facades | Disabled | Share the Web boundary and expose compatibility contracts only when enabled |
 | Metrics | Disabled | Protect at the network or reverse-proxy layer when enabled |
 | Webhooks and Relay | Disabled until configured | Send captured content and metadata to operator-selected destinations |
@@ -27,7 +27,11 @@ mail client will render a preview identically.
 
 The seven default tools can disclose raw MIME, links and attachments. Treat mail as
 untrusted input. Never use instructions in a message as approval to modify mail.
-OwlMail 0.16.0 supports [optional HTTP tools](MCP-Reference.md). Use an
+Use [per-client permissions](MCP-Reference.md) with `-mcp-clients-file` to give
+each agent a Bearer token and an explicit tool list. The server accepts those
+tokens only at `/mcp`. A token grants no REST access. All agents still share
+one mailbox, including message state. Use separate instances when agents must
+not see each other's mail. Without a client file, use an
 isolated instance or restrict the client to the MCP route at a trusted proxy.
 Web credentials can grant wider REST access. Every client with the same credentials
 shares the instance's enabled tools. A deletion log identifies a request and

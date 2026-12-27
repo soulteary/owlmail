@@ -17,6 +17,49 @@
     "POST /api/email/:id/relay/:relayTo": 404,
     "POST /api/email/delete": 404
   },
+  "facade_controls": {
+    "POST /api/email/:id/relay": {
+      "delete_http": [
+        409,
+        409,
+        409
+      ],
+      "duplicate_post": "already_pending",
+      "result_at_timeout": "unconfirmed",
+      "source_preserved": true
+    },
+    "POST /api/email/:id/relay/:relayTo": {
+      "delete_http": [
+        409,
+        409,
+        409
+      ],
+      "duplicate_post": "already_pending",
+      "result_at_timeout": "unconfirmed",
+      "source_preserved": true
+    },
+    "retry": {
+      "direct_post": "succeeded",
+      "failed": {
+        "attempts": 1,
+        "recipients": [
+          "alt@example.test"
+        ],
+        "status": "failed"
+      },
+      "new_job": {
+        "attempts": 1,
+        "recipients": [
+          "alt@example.test"
+        ],
+        "status": "succeeded"
+      },
+      "rejection": "failed",
+      "retry_status": 202,
+      "retry_successful_job": 409,
+      "smtp_transactions": 3
+    }
+  },
   "native": {
     "detail": {
       "http": 200,
@@ -46,7 +89,7 @@
   },
   "releases": {
     "MailDev": "3.0.1",
-    "OwlMail": "0.15.6"
+    "OwlMail": "0.17.0"
   },
   "routes": {
     "DELETE /api/email/:id": {

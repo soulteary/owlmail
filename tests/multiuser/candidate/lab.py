@@ -94,7 +94,7 @@ def reject(binary, root, label, reason, **overrides):
 
 
 @contextlib.contextmanager
-def running(binary, root, password):
+def running(binary, root, password, *, smtps_port=None):
     info = root / "listeners.json"
     require(not info.exists(), "stale listener record")
     proc = subprocess.Popen(command(binary, root), cwd=root, env=environment(root),
@@ -105,9 +105,17 @@ def running(binary, root, password):
             return info.exists()
         wait_until(published, "listener publication")
         record = json.loads(info.read_text())
-        require(record["pid"] == proc.pid and all(record[s]["host"] == HOST for s in ("web", "smtp"))
-                and "smtps" not in record, "unexpected listener binding")
-        yield Client(record, root, password)
+        require(record["pid"] == proc.pid and all(record[s]["host"] == HOST for s in ("web", "smtp")),
+                "unexpected listener binding")
+        client = Client(record, root, password)
+        if smtps_port is None:
+            require("smtps" not in record, "unexpected SMTPS listener")
+        else:
+            endpoint = record.get("smtps", {})
+            require(endpoint.get("host") == HOST and endpoint.get("port") == smtps_port
+                    and smtps_port not in (client.smtp, client.web), "unexpected SMTPS binding")
+            client.smtps = smtps_port
+        yield client
         require(proc.poll() is None, "candidate exited prematurely")
     finally:
         if proc.poll() is None:
@@ -164,7 +172,7 @@ class Client:
                 set(by_subject) == set(expected), "unexpected mailbox membership or duplicates")
         return by_subject
 
-    def deliver(self, recipients, label, *, data=250, rcpt=250, attachment=None, run=None):
+    def deliver(self, recipients, label, *, data=250, rcpt=250, attachment=None, run=None, plain=None):
         msg = EmailMessage(policy=SMTP)
         msg["From"] = "sender" + DOMAIN
         msg["To"] = ", ".join(recipient + DOMAIN for recipient in recipients)
@@ -172,8 +180,11 @@ class Client:
         msg["Date"] = "Fri, 01 Jan 1999 12:00:00 +0000"  # Never authoritative retention time.
         if run:
             msg["X-OwlMail-Run-ID"] = run
-        msg.set_content("Body " + label)
-        msg.add_alternative("<p>Body " + label + "</p>", subtype="html")
+        if plain is None:
+            msg.set_content("Body " + label)
+            msg.add_alternative("<p>Body " + label + "</p>", subtype="html")
+        else:
+            msg.set_content(plain, maintype="text", subtype="plain", cte="base64", params={"charset": "utf-8"})
         if attachment is not None:
             msg.add_attachment(attachment, maintype="application", subtype="octet-stream", filename="proof.bin")
         with smtplib.SMTP(HOST, self.smtp, timeout=8) as smtp:

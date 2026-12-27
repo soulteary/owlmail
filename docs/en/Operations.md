@@ -5,8 +5,8 @@ readiness, persistence, webhook capacity, shutdown behavior, and common failure
 modes. See the [API Reference](./API-Reference.md) and
 [Webhook Forwarding](./Webhook-Forwarding.md) for protocol details.
 
-This guide describes OwlMail **0.16.0** and pins that release in Docker examples. It includes `doctor`, configuration-aware `healthcheck`, SMTP-only, cursor/test-run workflows, and expanded storage and outgoing readiness. See the
-[0.16.0 release notes](./Release-0.16.0.md) for installation and upgrade instructions.
+This guide describes OwlMail **0.17.0** and pins that release in Docker examples. It includes `doctor`, configuration-aware `healthcheck`, SMTP-only, cursor/test-run workflows, and expanded storage and outgoing readiness. See the
+[0.17.0 release notes](./Release-0.17.0.md) for installation and upgrade instructions.
 
 ## Personal inboxes and rollback
 
@@ -408,10 +408,10 @@ docker run -d \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
-The Docker examples pin the `0.16.0` release image. All commands and readiness checks in this guide are included in that release. The `main` tag follows development builds, while `latest` follows the newest stable release; pin a release or digest for repeatable deployment.
+The Docker examples pin the `0.17.0` release image. All commands and readiness checks in this guide are included in that release. The `main` tag follows development builds, while `latest` follows the newest stable release; pin a release or digest for repeatable deployment.
 
 The image configures OwlMail to listen on `0.0.0.0` inside the container, which
 is what lets the process accept connections from outside its network namespace.
@@ -432,7 +432,7 @@ a project-specific volume. It will not import the quick-start inbox.
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.16.0
+    image: ghcr.io/soulteary/owlmail:0.17.0
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:1080:1080"
@@ -471,7 +471,7 @@ docker run -d \
   -e OWLMAIL_WEB_USER=admin \
   -e OWLMAIL_WEB_PASSWORD='replace-with-a-secret' \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 Configure both values for stable automation. A username alone causes OwlMail to
@@ -505,7 +505,7 @@ OwlMail and the proxy, and preserve WebSocket upgrade headers:
 ```yaml
 services:
   owlmail:
-    image: ghcr.io/soulteary/owlmail:0.16.0
+    image: ghcr.io/soulteary/owlmail:0.17.0
     environment:
       OWLMAIL_BASE_PATHNAME: /owlmail
       OWLMAIL_WEB_EXTERNAL_SCHEME: https
@@ -605,7 +605,7 @@ live mail stream.
 
 `/mcp` is excluded from this policy and keeps its own, stricter one below.
 
-## Read-only MCP for test agents
+## MCP for test agents
 
 The MCP server is opt-in and uses the official Go SDK's dual-era Streamable
 HTTP transport. Modern `2026-07-28` requests are stateless while
@@ -617,9 +617,11 @@ Enable it with `-mcp-enabled` or
 MCP is mounted inside the existing Web router rather than on a second listener.
 Consequently it inherits all of these boundaries:
 
-- `-web-user` and `-web-password` protect every MCP request with the same HTTP
-  Basic Auth policy as the UI and REST API. There is no unauthenticated MCP
-  exception comparable to the health endpoints.
+- By default MCP shares the UI and REST API's Web authentication settings.
+  For independent agents, set both Web credentials, keep both Origin checks
+  enabled and load [per-client permissions](MCP-Reference.md) with
+  `-mcp-clients-file`. Then `/mcp` requires a client Bearer token on every
+  request. Keep Web credentials out of the agents' configuration.
 - `-https` protects MCP on the same HTTPS listener. If TLS terminates at a
   reverse proxy, that proxy must forward the MCP path and enforce the intended
   HTTPS policy; Basic Auth credentials must not be sent over untrusted HTTP.
@@ -661,7 +663,7 @@ credentials. The single value `*` disables validation and cannot be combined
 with an explicit origin. Startup fails on an unparseable value rather than
 falling back to an open endpoint.
 
-OwlMail 0.16.0 exposes seven read-only tools when MCP is enabled.
+By default, enabling MCP exposes seven read-only tools. A client policy can restrict this set further.
 
 | Tool | Result boundary |
 |---|---|
@@ -678,7 +680,9 @@ both Web credentials, keep both Origin checks enabled and add just the required
 names to `-mcp-extra-tools`. Start with `get_attachment,check_email`. Add
 `mark_email_read` or `delete_email` only when the client needs that operation.
 Restart, check `tools/list` and run the [agent tests](../../examples/testing/mcp/README.md)
-on disposable mail. Remove the list and restart to restore the default seven.
+on disposable mail. To revoke a tool, remove its grants before removing it from the instance list,
+then restart. To rotate one client token, update its hash and restart. Keep
+the client policy in place to retain Bearer authentication.
 Directory stdio always keeps those seven tools.
 
 Before deleting, display the preview and ask the operator to confirm the exact
@@ -794,10 +798,10 @@ Example web HTTPS:
   -https-key ./certs/web-key.pem
 ```
 
-The 0.16.0 image's built-in check runs `owlmail healthcheck --container`.
+The 0.17.0 image's built-in check runs `owlmail healthcheck --container`.
 The original 0.10.1 image instead runs a fixed HTTP 1080 `/healthz` probe; if
 that release uses HTTPS or another Web port, supply a matching Docker
-healthcheck command. The 0.16.0 PID 1
+healthcheck command. The 0.17.0 PID 1
 server writes a private, credential-free startup record in `/tmp`, containing
 its effective listener, mode, mail directory, base pathname and public HTTPS
 certificate. The probe reads this immutable record and verifies the current
@@ -828,7 +832,7 @@ docker run -d \
   -e OWLMAIL_SMTPS_PORT=2465 \
   -e OWLMAIL_TLS_CERT=/certs/smtp-cert.pem \
   -e OWLMAIL_TLS_KEY=/certs/smtp-key.pem \
-  ghcr.io/soulteary/owlmail:0.16.0
+  ghcr.io/soulteary/owlmail:0.17.0
 ```
 
 The image runs as a non-root user, so the default port 465 is privileged and
@@ -1019,7 +1023,7 @@ attachment download after configuration changes.
 
 ## Upgrading to 0.16.0 durable Relay
 
-Read the [0.16.0 upgrade and rollback procedure](Release-0.16.0.md#upgrade-compatibility-and-rollback) before starting a newer binary against existing Relay state. Rehearse against an isolated copy with real outbound destinations disabled. Recovery can resume pending delivery, and delivery remains at least once. Rollback requires the pre-upgrade complete backup and reconciliation of downstream receipts; do not share writable state between versions.
+Read the [0.17.0 upgrade and rollback procedure](Release-0.17.0.md#upgrade-compatibility-and-rollback) before starting a newer binary against existing Relay state. Rehearse against an isolated copy with real outbound destinations disabled. Recovery can resume pending delivery, and delivery remains at least once. Rollback requires the pre-upgrade complete backup and reconciliation of downstream receipts; do not share writable state between versions.
 
 ## Backup and upgrade procedure
 
@@ -1043,7 +1047,7 @@ tags are intentionally moving.
 | Browser repeatedly asks for credentials | Confirm the effective username/password; a generated password changes on restart; clear stale browser credentials if needed |
 | SMTP returns `530 Authentication required` | Authenticate with the configured username/password, or remove both values to intentionally use NO AUTH mode |
 | OwlMail fails after setting one SMTP credential | Configure both `-smtp-user` and `-smtp-password`, or remove both; partial credentials never fall back to NO AUTH |
-| Container is unhealthy with HTTPS | For 0.16.0, inspect healthcheck output, startup configuration, certificate validity/read permissions and the PID 1/exec-entrypoint requirement |
+| Container is unhealthy with HTTPS | For 0.17.0, inspect healthcheck output, startup configuration, certificate validity/read permissions and the PID 1/exec-entrypoint requirement |
 | Browser notification does not appear | Enable it from the inbox, use HTTPS or localhost, and restore site permission in browser settings |
 | Webhook delivery is slow | Check receiver latency, timeout and retry settings; lower retries or fix the receiver before raising concurrency |
 | SMTP works but direct SMTPS does not | Publish the `-smtps-port` port, check certificate paths and runtime permission to bind a privileged port |
@@ -1056,7 +1060,7 @@ Useful checks:
 
 ```bash
 docker logs --tail 200 owlmail
-# OwlMail 0.16.0 includes this configuration-aware probe.
+# OwlMail 0.17.0 includes this configuration-aware probe.
 docker exec owlmail /app/owlmail healthcheck --container
 curl --fail http://localhost:1080/healthz
 curl -u admin:secret http://localhost:1080/api/v1/version
@@ -1064,7 +1068,7 @@ curl -u admin:secret http://localhost:1080/api/v1/version
 
 ## OS-selected ports for parallel tests
 
-OwlMail 0.16.0 accepts `-smtp 0` and `-web 0` to let the operating
+OwlMail 0.17.0 accepts `-smtp 0` and `-web 0` to let the operating
 system allocate independent listener ports. Omitted options still use 1025 and
 1080. `-smtps-port 0` continues to disable the implicit TLS listener; outgoing
 SMTP ports must remain between 1 and 65535.

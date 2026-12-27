@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "kind": "native_delivery",
+  "inventory_sha256": null,
+  "producer": {
+    "source_ref": null,
+    "event_ref": null,
+    "mail_ref": null,
+    "outbox_ref": null,
+    "owner_ref": null,
+    "body_sha256": null,
+    "ics_sha256": null
+  },
+  "worker": {
+    "source_ref": null,
+    "queue_ref": null,
+    "consumer_ref": null,
+    "outbox_ref": null,
+    "task_ref": null,
+    "delivery_ref": null,
+    "lease_valid": null,
+    "authorized": null
+  },
+  "ledger": {
+    "source_ref": null,
+    "delivery_ref": null,
+    "task_ref": null,
+    "attempts": null,
+    "revision": null,
+    "state": null,
+    "smtp_target_ref": null
+  },
+  "receiver": {
+    "source_ref": null,
+    "delivery_ref": null,
+    "copy_ref": null,
+    "owner_ref": null,
+    "copies": null,
+    "body_sha256": null,
+    "ics_sha256": null
+  },
+  "projection": {
+    "source_ref": null,
+    "mail_ref": null,
+    "delivery_ref": null,
+    "revision": null,
+    "state": null,
+    "pending": null
+  }
+}

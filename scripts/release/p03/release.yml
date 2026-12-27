@@ -1,0 +1,545 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v1.0.0)'
+        required: true
+        type: string
+      archive_sha256:
+        description: 'Leave blank to stage. To request promotion, supply the independently reviewed archive SHA-256.'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO111MODULE: on
+  GOFLAGS: -mod=readonly
+  GOVULNCHECK_VERSION: "v1.10.0"
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+  DOCKER_BUILD_SUMMARY: "false"
+
+jobs:
+  stage:
+    name: Stage private release candidate
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.archive_sha256 == '')
+    environment: release-stage
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - &resolve
+        name: Resolve release metadata
+        id: release
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${REQUESTED_VERSION}"
+            if [ "${GITHUB_REF}" != "refs/tags/${VERSION}" ]; then
+              echo "::error::Manual releases must run at the requested tag ref; use --ref ${VERSION}"
+              exit 1
+            fi
+          else
+            VERSION="${GITHUB_REF_NAME}"
+          fi
+
+          if [[ ! "${VERSION}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release version must be a semantic-version tag such as v0.6.0"
+            exit 1
+          fi
+
+          if ! git rev-parse --verify "refs/tags/${VERSION}^{commit}" >/dev/null; then
+            echo "::error::Tag ${VERSION} does not exist; create and push it before running a release"
+            exit 1
+          fi
+
+          git checkout --detach "refs/tags/${VERSION}"
+          python3 -B scripts/release/public_scope.py
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "${GITHUB_SHA}^{commit}")"
+          test -z "$(git status --porcelain)"
+          epoch="$(git show -s --format=%ct HEAD)"
+          echo "build-date=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          if [ ! -f VERSION ]; then
+            echo "::error::Missing VERSION file at ${VERSION}"
+            exit 1
+          fi
+          DOCUMENTED_VERSION="$(tr -d '\r\n' < VERSION)"
+          if [ "${DOCUMENTED_VERSION}" != "${VERSION#v}" ]; then
+            echo "::error::VERSION contains ${DOCUMENTED_VERSION}, expected ${VERSION#v}"
+            exit 1
+          fi
+          NOTES="docs/en/Release-${VERSION#v}.md"
+          if [ ! -f "${NOTES}" ]; then
+            echo "::error::Missing curated release notes: ${NOTES}"
+            exit 1
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "app-version=${VERSION#v}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "notes=${NOTES}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if [[ "${VERSION}" == *-* ]]; then
+            echo "prerelease=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "prerelease=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - &guard
+        name: Refuse to overwrite exact release image tag
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.release.outputs.app-version }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE_REF="${REGISTRY}/${IMAGE_NAME}:${APP_VERSION}"
+          if ! REGISTRY_TOKEN="$(curl --fail --silent --show-error \
+            --user "${GITHUB_ACTOR}:${GHCR_TOKEN}" \
+            --get \
+            --data-urlencode "service=${REGISTRY}" \
+            --data-urlencode "scope=repository:${IMAGE_NAME}:pull" \
+            "https://${REGISTRY}/token" | jq -er '.token // .access_token')"; then
+            echo "::error::Could not exchange the GitHub credential for a GHCR registry token"
+            exit 1
+          fi
+          if ! HTTP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer ${REGISTRY_TOKEN}" \
+            --header 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://${REGISTRY}/v2/${IMAGE_NAME}/manifests/${APP_VERSION}")"; then
+            echo "::error::Could not verify whether ${IMAGE_REF} already exists"
+            exit 1
+          fi
+          case "${HTTP_STATUS}" in
+            404)
+              ;;
+            200)
+              echo "::error::Refusing to overwrite published release image ${IMAGE_REF}; create a new patch release"
+              exit 1
+              ;;
+            *)
+              echo "::error::Registry returned HTTP ${HTTP_STATUS} while checking ${IMAGE_REF}; failing closed"
+              exit 1
+              ;;
+          esac
+
+      - name: Require restricted staging storage
+        env:
+          STAGE_PUT_URL: ${{ secrets.STAGE_PUT_URL }}
+        run: '[[ "$STAGE_PUT_URL" == https://* ]]'
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ".bun-version"
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run release preflight checks
+        shell: bash
+        run: |
+          python3 -B -m unittest discover -s scripts/release
+          go mod verify
+          UNFORMATTED="$(gofmt -s -l .)"
+          if [ -n "${UNFORMATTED}" ]; then
+            echo "${UNFORMATTED}"
+            echo "::error::Go source files are not formatted"
+            exit 1
+          fi
+          go vet ./...
+          go test -race ./...
+
+      - name: Scan for reachable Go vulnerabilities
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+      - name: Verify browser assets and documentation
+        run: |
+          bun build ./web/*.js --target=browser --outdir="${RUNNER_TEMP}/owlmail-browser-check"
+          bun test ./tests/web ./tests/docs
+
+      - name: Build binaries
+        shell: bash
+        env:
+          CGO_ENABLED: 0
+        run: |
+          VERSION="${{ steps.release.outputs.version }}"
+          APP_VERSION="${VERSION#v}"
+          COMMIT="$(git rev-parse HEAD)"
+          test -z "$(git status --porcelain)"
+          BUILD_DATE="${{ steps.release.outputs.build-date }}"
+          LDFLAGS="-s -w \
+            -X github.com/soulteary/version-kit/v4.Version=${APP_VERSION} \
+            -X github.com/soulteary/version-kit/v4.Commit=${COMMIT} \
+            -X github.com/soulteary/version-kit/v4.BuildDate=${BUILD_DATE} \
+            -X github.com/soulteary/version-kit/v4.Branch=${VERSION}"
+
+          echo "Building version: ${APP_VERSION} (${COMMIT})"
+
+          # Linux (static linking for better compatibility)
+          GOOS=linux GOARCH=amd64 go build -a -installsuffix cgo -ldflags "${LDFLAGS} -extldflags=-static" -o owlmail-linux-amd64 ./cmd/owlmail
+          GOOS=linux GOARCH=arm64 go build -a -installsuffix cgo -ldflags "${LDFLAGS} -extldflags=-static" -o owlmail-linux-arm64 ./cmd/owlmail
+
+          # macOS
+          GOOS=darwin GOARCH=amd64 go build -a -installsuffix cgo -ldflags "${LDFLAGS}" -o owlmail-darwin-amd64 ./cmd/owlmail
+          GOOS=darwin GOARCH=arm64 go build -a -installsuffix cgo -ldflags "${LDFLAGS}" -o owlmail-darwin-arm64 ./cmd/owlmail
+
+          # Windows
+          GOOS=windows GOARCH=amd64 go build -a -installsuffix cgo -ldflags "${LDFLAGS}" -o owlmail-windows-amd64.exe ./cmd/owlmail
+
+      - name: Verify clean binary VCS metadata
+        run: |
+          python3 scripts/verify-binary-vcs.py \
+            owlmail-linux-amd64 owlmail-linux-arm64 \
+            owlmail-darwin-amd64 owlmail-darwin-arm64 owlmail-windows-amd64.exe
+
+      - name: Verify embedded release metadata
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          EXPECTED_VERSION="${RELEASE_VERSION#v}"
+          EXPECTED_COMMIT="$(git rev-parse HEAD)"
+          LOG_FILE="${RUNNER_TEMP}/owlmail-release-smoke.log"
+          DATA_DIR="${RUNNER_TEMP}/owlmail-release-smoke-data"
+
+          ./owlmail-linux-amd64 \
+            -ip 127.0.0.1 -smtp 11025 \
+            -web-ip 127.0.0.1 -web 11080 \
+            -mail-directory "${DATA_DIR}" >"${LOG_FILE}" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "${SERVER_PID}" 2>/dev/null || true
+            wait "${SERVER_PID}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=false
+          for _ in {1..30}; do
+            if curl --silent --show-error --fail http://127.0.0.1:11080/healthz >/dev/null; then
+              READY=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "${READY}" != "true" ]; then
+            cat "${LOG_FILE}"
+            echo "::error::Release binary did not become ready"
+            exit 1
+          fi
+
+          VERSION_JSON="$(curl --silent --show-error --fail http://127.0.0.1:11080/api/v1/version)"
+          if ! grep -Fq "\"version\":\"${EXPECTED_VERSION}\"" <<<"${VERSION_JSON}"; then
+            echo "::error::Expected embedded version ${EXPECTED_VERSION}, got ${VERSION_JSON}"
+            exit 1
+          fi
+          if ! grep -Fq "\"commit\":\"${EXPECTED_COMMIT}\"" <<<"${VERSION_JSON}"; then
+            echo "::error::Expected embedded commit ${EXPECTED_COMMIT}, got ${VERSION_JSON}"
+            exit 1
+          fi
+
+      - name: Generate Linux amd64 SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: owlmail-linux-amd64
+          format: spdx-json
+          output-file: owlmail-linux-amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate Linux arm64 SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: owlmail-linux-arm64
+          format: spdx-json
+          output-file: owlmail-linux-arm64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate macOS amd64 SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: owlmail-darwin-amd64
+          format: spdx-json
+          output-file: owlmail-darwin-amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate macOS arm64 SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: owlmail-darwin-arm64
+          format: spdx-json
+          output-file: owlmail-darwin-arm64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate Windows amd64 SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: owlmail-windows-amd64.exe
+          format: spdx-json
+          output-file: owlmail-windows-amd64.exe.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Bundle release licenses and upstream notices
+        run: |
+          go run ./scripts/license-bundle -output "${RUNNER_TEMP}/owlmail-licenses"
+          tar -czf owlmail-licenses.tar.gz -C "${RUNNER_TEMP}" owlmail-licenses
+
+      - name: Create checksums
+        run: |
+          sha256sum owlmail-* > checksums.txt
+          git diff --exit-code HEAD
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build private OCI archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            VERSION=${{ steps.release.outputs.app-version }}
+            COMMIT=${{ steps.release.outputs.commit }}
+            BUILD_DATE=${{ steps.release.outputs.build-date }}
+            BRANCH=${{ steps.release.outputs.version }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar,compression=gzip
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.release.outputs.commit }}
+            org.opencontainers.image.version=${{ steps.release.outputs.app-version }}
+            org.opencontainers.image.licenses=MIT
+
+      - name: Freeze one immutable bundle in restricted storage
+        env:
+          STAGE_PUT_URL: ${{ secrets.STAGE_PUT_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGE_PUT_URL"
+          mv "$RUNNER_TEMP/image.tar" image.tar
+          archive="$RUNNER_TEMP/bundle.tar"
+          digest="$(python3 -B scripts/release/bundle.py stage --tag "$GITHUB_REF_NAME" --archive "$archive")"
+          curl -q --proto '=https' --fail --silent -H 'If-None-Match: *' \
+            --upload-file "$archive" --output /dev/null -w '%{http_code}' "$STAGE_PUT_URL" | grep -Eq '^20[014]$'
+          echo "Staged archive SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Verify independently accepted archive
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && inputs.archive_sha256 != ''
+    environment: release-review
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *resolve
+      - &verify
+        name: Match approved digest and verify every staged file
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.archive_sha256 }}
+          REVIEW_PIN: ${{ secrets.QA_ACCEPTED_SHA256 }}
+          RELEASE_PIN: ${{ secrets.RELEASE_APPROVED_SHA256 }}
+          STAGE_GET_URL: ${{ secrets.STAGE_GET_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          case "$GITHUB_JOB" in
+            verify) test "$REVIEW_PIN" = "$EXPECTED" ;;
+            release) test "$RELEASE_PIN" = "$EXPECTED" ;;
+            *) exit 1 ;;
+          esac
+          archive="$RUNNER_TEMP/bundle.tar"
+          curl -q --proto '=https' --fail --silent --output "$archive" "$STAGE_GET_URL"
+          python3 -B scripts/release/bundle.py verify --tag "$GITHUB_REF_NAME" \
+            --archive "$archive" --sha256 "$EXPECTED" --output "$RUNNER_TEMP/accepted"
+          cd "$RUNNER_TEMP/accepted"
+          sha256sum --check --strict checksums.txt
+          if ! command -v skopeo >/dev/null; then sudo apt-get update && sudo apt-get install -y skopeo; fi
+          expected_index="$(jq -er .image.index manifest.json)"
+          actual_index="sha256:$(skopeo inspect --raw oci-archive:image.tar | sha256sum | cut -d' ' -f1)"
+          test "$actual_index" = "$expected_index"
+      - name: Verify clean VCS metadata independently
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Compare each program with the tagged commit
+        run: |
+          python3 scripts/verify-binary-vcs.py "$RUNNER_TEMP"/accepted/owlmail-{linux-amd64,linux-arm64,darwin-amd64,darwin-arm64,windows-amd64.exe}
+
+  release:
+    name: Promote only the approved bytes
+    needs: verify
+    environment: release-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - *checkout
+      - *resolve
+      - *guard
+      - *verify
+      - name: Prepare verified downloads
+        shell: bash
+        run: |
+          test -z "$(find . -maxdepth 1 -name 'owlmail-*' -print -quit)"
+          mv "$RUNNER_TEMP"/accepted/{owlmail-*,checksums.txt} .
+
+      - name: Attest release binaries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: checksums.txt
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign checksum manifest with Sigstore
+        run: cosign sign-blob --yes --bundle checksums.txt.sigstore.json checksums.txt
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Revalidate moving image tags
+        id: moving-tags
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git fetch --force --tags origin
+          test "$(git rev-parse "refs/tags/${VERSION}")" = "$(jq -er .source.tag_object "$RUNNER_TEMP/accepted/manifest.json")"
+          LATEST_STABLE=""
+          while IFS= read -r TAG; do
+            if [[ "${TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              LATEST_STABLE="${TAG}"
+              break
+            fi
+          done < <(git tag --list 'v*' --sort=-version:refname)
+
+          ENABLED=false
+          if [[ "${VERSION}" != *-* ]] && [ "${VERSION}" = "${LATEST_STABLE}" ]; then
+            ENABLED=true
+          fi
+          echo "enabled=${ENABLED}" >> "${GITHUB_OUTPUT}"
+
+      - name: Extract release image metadata
+        id: image-meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # SemVer tags enable latest=auto by default. Keep latest explicit so
+          # retries of older stable releases cannot move it backwards.
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.release.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
+            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
+            type=raw,value=latest,enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
+      - name: Promote verified release image
+        id: image
+        env:
+          TAGS: ${{ steps.image-meta.outputs.tags }}
+          RELEASE_VERSION: ${{ steps.release.outputs.app-version }}
+        run: |
+          set -euo pipefail
+          index="$(jq -er .image.index "$RUNNER_TEMP/accepted/manifest.json")"
+          source="oci-archive:$RUNNER_TEMP/accepted/image.tar"
+          exact="$REGISTRY/$IMAGE_NAME:$RELEASE_VERSION"
+          grep -Fxq "$exact" <<< "$TAGS"
+          promote() {
+            skopeo copy --all --preserve-digests "$source" "docker://$1"
+            test "sha256:$(skopeo inspect --raw "docker://$1" | sha256sum | cut -d' ' -f1)" = "$index"
+          }
+          promote "$exact"
+          while IFS= read -r target; do
+            if [[ -n "$target" && "$target" != "$exact" ]]; then promote "$target"; fi
+          done <<< "$TAGS"
+          echo "digest=$index" >> "$GITHUB_OUTPUT"
+
+      - name: Attest release image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+      - name: Sign release image with Sigstore
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Create release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          name: ${{ steps.release.outputs.version }}
+          tag_name: ${{ steps.release.outputs.version }}
+          body_path: ${{ steps.release.outputs.notes }}
+          files: |
+            owlmail-*
+            checksums.txt
+            checksums.txt.sigstore.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ steps.release.outputs.prerelease }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  report_release:
+    name: Dispatch verified release reports
+    needs: release
+    if: github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.version != ''))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Request reports for the released tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh workflow run go-quality-reports.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+            -f "source_ref=refs/tags/$RELEASE_TAG" -f reuse_existing_tag_report=true

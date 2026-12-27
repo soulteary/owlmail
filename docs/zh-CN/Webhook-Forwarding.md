@@ -287,7 +287,7 @@ OwlMail 会向本机接收器发送主题和纯文本正文的前 4000 个 Unico
 ## 发送到 `soulteary/webhook`
 
 [Compose 示例](../../examples/webhooks/soulteary-webhook/compose.yaml)固定使用
-`ghcr.io/soulteary/owlmail:0.16.0` 和 `soulteary/webhook:runner-7.3.4`。
+`ghcr.io/soulteary/owlmail:0.17.0` 和 `soulteary/webhook:runner-7.3.4`。
 先停止上文启动的本机进程，或用 `docker stop owlmail` 停止快速开始中的容器，
 释放端口 `1025` 和 `1080`，确认 `9000` 也空闲。示例使用绑定挂载，容器引擎需要能读取示例目录。
 准备好 Bash、OpenSSL 和 Docker Compose，在仓库根目录执行以下命令。

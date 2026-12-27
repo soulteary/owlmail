@@ -4,6 +4,19 @@
 
 **Waiting for the target environment.** The default is `standalone`. Public multiuser startup remains closed. The records below identify local experiments from 2026-12-26. Target platforms, candidate approval, build location, storage, restore space, owners and time objectives remain unconfirmed.
 
+## T17.0 SIM-01 build and storage boundaries
+
+Run `python3 -B tests/multiuser/preflight/batch17.py` and inspect `tasks["T17.0"]`. No deployment volume is accessed.
+
+| Object | Scope |
+|---|---|
+| `plan` and `text_fixtures` | The model specifies Linux arm64 binaries, ext4 and UID/GID 10001. Its two historical hashes identify text samples with no executable content |
+| `tasks.P02` | [Build and check a local pair](../candidate/build-pair.md) to compare the [two-run reference](p02.v0.16.0.json), file sizes, hashes and Go metadata. Each of Linux and macOS has two arm64 programs. `local_files_checked` makes no runtime, OCI or target claims |
+| `rehearsal` | `SIM-Mail`, `SIM-Control`, `SIM-Vault`, `SIM-Restore` and `SIM-NewCopy` are distinct. Simulated downtime permits 1,800 seconds, with RPO and RTO objectives of 0 and 900 seconds. The snapshot alone misses 60 seconds. Reconciling and retaining the delta offline gives simulated values of 0 and 720 seconds. The delta remains unimported |
+| `target` | Storage and timing remain unmeasured. Record actual runtime ownership, permissions, media, isolated restore, rollback and review separately |
+
+The exercise must stop on missing control data, missing key recovery sources, lost permissions, changed attachments or mixed checkpoints. If recovery fails, preserve new data, keep ingress closed and obtain an independent review. Never open a multiuser directory in standalone mode.
+
 ## Existing artifacts
 
 These are 12-character prefixes from `updated` in [review.json](../review.json). Use full values for verification. Only `internal/config/mode.go` differs between snapshots. Both used Go 1.27.5, arm64, CGO disabled and no application test tags.
@@ -25,9 +38,9 @@ The [target JSON template](target.example.json) summarizes the platforms, delive
 | Source and build | Full commit, tree, parent, diff, clean status, dependency locks and base image digests, toolchain, flags, fixed UTC timestamp, restricted builder and output location |
 | Verification | Filename, bytes, SHA-256, embedded version and commit. For images add platform manifest digest, index digest where applicable, local ID after loading and in-image executable digest. Record startup and restart checks separately |
 
-The [release workflow](../../../.github/workflows/release.yml) builds Linux and Darwin amd64/arm64 and Windows amd64 executables, plus Linux amd64/arm64 images. Confirm each supported target. This workflow takes two timestamps and publishes directly. The [Docker workflow](../../../.github/workflows/docker.yml) can push from main. The [Build workflow](../../../.github/workflows/build.yml) uploads snapshots on non-PR runs.
+The [release workflow](../../../.github/workflows/release.yml) builds Linux and Darwin amd64/arm64 and Windows amd64 executables, plus Linux amd64/arm64 images. Confirm each supported target. The [staging workflow](../../../docs/en/Releasing.md) fixes one UTC build timestamp, retains the private archive and checks the same digest independently at acceptance and publication. The [Docker workflow](../../../.github/workflows/docker.yml) can push from main. The [Build workflow](../../../.github/workflows/build.yml) uploads snapshots on non-PR runs.
 
-**Proposed build path, pending rehearsal.** Use an isolated builder without publication rights. Build `./cmd/owlmail` locally from clean source with locked dependencies, release flags and consistent version, commit, branch and timestamp inputs. Export a private OCI archive using the full [Dockerfile](../../../Dockerfile). Store the control and authorized candidate separately. Avoid release tags, workflow dispatches, pushes and uploads. Retain the verified bytes and repeat affected checks on drift. Freeze the final candidate after T02 and T16 sign-off. Review release approval separately.
+**Isolated pre-tag rehearsal.** Use an isolated builder without publication rights. Build `./cmd/owlmail` locally from clean source with locked dependencies, release flags and consistent version, commit, branch and timestamp inputs. Export a private OCI archive using the full [Dockerfile](../../../Dockerfile). Store the control and authorized candidate separately. Avoid release tags, workflow dispatches, pushes and uploads. Retain the verified bytes and repeat affected checks on drift. Freeze the final candidate after T02 and T16 sign-off. Review release approval separately.
 
 ## Storage and independent review record
 

@@ -1,6 +1,8 @@
 # U3 本机候选进程验收
 
-[English](README.md) · [上游身份实验](../README.zh-CN.md) · [发布条件](../../../docs/en/Multiuser-Release-Readiness.md)
+[English](README.md) · [上游身份实验](../README.zh-CN.md) · [发布条件](../../../docs/en/Multiuser-Release-Readiness.md) · [P02 隔离构建](build-pair.zh-CN.md) · [受限验收 P05](../Acceptance.zh-CN.md) · [SIM-01 联合预演](../rehearsal/README.zh-CN.md)
+
+下文以原有双策略实验为例。P04 评审候选添加 `--explicit-only`，核对 24 组拒绝及额外的策略拒绝。恢复前后旧信必须保持隔离，不应出现自动归并日志。
 
 同一轮评审准备两个可执行文件。候选程序只在一次性隔离环境运行，正常构建必须拒绝相同的合法多人配置，且拒绝前不得创建控制库。脚本不会编译程序或改动运行时门禁。
 

@@ -4,7 +4,7 @@
 带版本号的 `/api/v1` 路由。无版本路由继续服务已有 OwlMail 客户端和常见的
 MailDev 风格工作流，但不代表与 MailDev 协议的逐项、逐字节一致。
 
-**版本范围：**本页描述 OwlMail **0.16.0**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
+**版本范围：**本页描述 OwlMail **0.17.0**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
 [0.10.1 标签下的 API 参考](https://github.com/soulteary/owlmail/blob/v0.10.1/docs/zh-CN/API-Reference.md)。
 
 从 [0.12.0](./Release-0.12.0.md) 起，邮件详情提供可选 `replyTo` 地址列表，保留原生
@@ -61,7 +61,7 @@ Web 主机与 Web 端口上的回环名称，以及设置了 `-web-external-url`
 调用方。
 
 `/mcp` 使用独立的 `-mcp-allowed-origins` 列表。启用任意
-[HTTP 扩展工具](./MCP-Reference.md#http-扩展工具配置)后，如果 Web 或 MCP 的来源列表
+[HTTP 扩展工具](./MCP-Reference.md#http-扩展工具配置)或配置 `-mcp-clients-file` 后，如果 Web 或 MCP 的来源列表
 包含 `*`，OwlMail 会拒绝启动。
 
 ## OpenAPI 3.1 合约
@@ -207,7 +207,7 @@ curl -u admin:secret http://localhost:1080/api/v1/openapi.yaml
 创建状态记录前限制为 1024 个 UTF-8 字节。持久化故障会使新中继请求返回 `503`，
 不会静默接受易失任务。恢复语义为“至少一次”：若下游已接收但终态尚未落盘时崩溃，
 重启后可能产生一次重复尝试。历史 `/email` 别名保持原响应行为；
-可选 MailDev facade 仍会等待中继尝试完成。
+可选 MailDev facade 最多等待 30 秒。
 
 ### 设置与系统
 
@@ -226,8 +226,10 @@ curl -u admin:secret http://localhost:1080/api/v1/openapi.yaml
 
 ### 可选服务端点
 
-以下端点只在对应功能启用时注册，并跟随配置的基础路径和 Web Basic Auth
-策略。
+以下端点只在对应功能启用时注册，并跟随配置的基础路径。指标端点遵循 Web Basic Auth 配置。
+MCP 默认沿用 Web 认证。配置 [`-mcp-clients-file`](MCP-Reference.md#按客户端授权-http-mcp)
+后，每次 MCP 请求都需要客户端的 Bearer 令牌，服务端会检查该客户端的工具清单。
+Web 和 REST 仍使用各自原有的认证方式。
 
 | 方法与路径 | 用途 |
 |---|---|
@@ -239,14 +241,14 @@ curl -u admin:secret http://localhost:1080/api/v1/openapi.yaml
 WebSocket upgrade header 或握手 key 格式错误时，会在建立 WebSocket 连接前返回
 纯文本 `400`。
 
-发布构建会返回类似以下的版本来源信息：
+以下示例展示带标签的发布构建预期返回的版本来源字段。
 
 ```json
 {
-  "version": "0.16.0",
+  "version": "0.17.0",
   "commit": "<完整 Git 提交 SHA>",
   "build_date": "<UTC RFC 3339 时间>",
-  "branch": "v0.16.0",
+  "branch": "v0.17.0",
   "go_version": "go1.27.5",
   "platform": "linux/amd64",
   "compiler": "gc"
@@ -299,7 +301,7 @@ curl -u admin:secret \
 
 ## 可选 MailDev REST facade
 
-只有显式启用后，才会提供当前 MailDev REST 合约：
+16 个 MailDev 3.0.1 兼容路由需显式启用。
 
 ```bash
 owlmail -maildev-rest-compat
@@ -310,14 +312,14 @@ OWLMAIL_MAILDEV_REST_COMPAT=true owlmail
 默认值为 `false`；关闭时以下路由返回 `404`。设置 `-base-pathname /owlmail`
 后，它们位于 `/owlmail/api`。facade 复用 OwlMail 的监听端口、HTTPS、
 CORS/来源保护和 Basic Auth；与 MailDev 一样，`/api/healthz` 无需认证。
-实现直接委托给现有邮箱、持久化已读元数据、事务删除、附件 Store 与出站 relay
+实现直接委托给现有邮箱、持久化已读元数据、受保护删除、附件 Store 与出站 relay
 worker，不创建第二套索引或存储格式。
 
 | 方法和路径 | MailDev 兼容结果 |
 |---|---|
 | `GET /api/email` | 完整邮件 JSON 数组；支持 `skip`、可选 `limit`、可选 `sort=asc\|desc` 及字段/点路径过滤 |
 | `GET /api/email/summary` | `{items,total,storeTotal,unread,skip,limit}`；默认 50、最大 200，并支持 `search`、`sort`、`unread=true` |
-| `GET /api/email/:id` | 完整 MailDev DTO；只有此路由会持久化未读→已读 |
+| `GET /api/email/:id` | MailDev 风格的详情。只有此路由会持久化未读→已读 |
 | `DELETE /api/email/:id` | JSON 布尔值 `true`；ID 不存在返回 `404 {"error":"Email was not found"}` |
 | `POST /api/email/delete` | 接收 `{"ids":[...]}`，返回 `{"deleted":[...],"notFound":[...]}` |
 | `DELETE /api/email/all` | JSON 布尔值 `true` |
@@ -332,8 +334,33 @@ worker，不创建第二套索引或存储格式。
 | `GET /api/healthz` | 公开的 JSON 布尔值 `true` |
 | `GET /api/reloadMailsFromDirectory` | 重载已配置目录并返回 JSON 布尔值 `true` |
 
-relay 请求会等待现有 outgoing worker 的投递结果，以匹配 MailDev 的成功语义；
-HTTP 等待遵循请求取消且最多 30 秒，facade 不会另建 relay worker。
+### 转发、重试与删除
+
+两种转发 POST 最多等待 **30 秒**。HTTP 等待时限和出站 SMTP 超时分别计算。
+等待结束后，已受理的任务仍会继续。即使返回 500，也应记录 `Location`（包含基础路径）
+和 `X-OwlMail-Relay-Job-ID`，用 GET 查询该任务地址。
+
+| HTTP | `X-OwlMail-Relay-Result` | 后续操作 |
+|---|---|---|
+| 200，JSON `true` | `succeeded` | 下游 SMTP 已接受 DATA，最终是否入箱仍需验证。 |
+| 500 | `unconfirmed` | 等待超时或暂时无法确认状态。轮询原任务。 |
+| 500 | `failed` | 任务已进入失败终态。核查尝试次数和下游日志，再决定是否重试。 |
+| 500 | `already_pending` | 同一封邮件已有任务在处理。本次没有新建任务，也没有 `Location`。 |
+
+同源浏览器和非浏览器客户端可直接读取这些响应头。OwlMail 的 CORS 策略没有向跨域脚本公开
+`Location` 和上述自定义响应头。跨域调用、连接中断或响应头缺失时，请查 `GET /api/v1/relay-jobs?email_id=<id>` 和下游记录。
+其他错误可能发生在受理之前，历史记录为空或已过期也不能证明未投递。
+**不要自动重放原 POST。** 任务结束后再次提交相同请求可能重复投递。
+
+后台任务遇到暂时性故障时最多尝试三次（含首次），SMTP 永久错误 5xx 会立即终止该任务。
+若确认响应丢失，即使任务失败，下游也可能已接收。排除重复投递风险后，只有保留中的失败任务可用
+`POST /api/v1/relay-jobs/:jobID/retry` 手动重试。要求原信仍在、配置有效，
+沿用原收件人并返回**新任务**（202）。重试进行中或已成功的任务返回 409。详见[转发恢复](../en/Relay-Recovery.md)。
+
+单封、批量、全部删除都可能返回 **409** 和 `X-OwlMail-Delete-Conflict: source_protected`。
+旧版错误正文提示有转发任务，但原信正在读取或保护机制暂时不可用也可能阻止删除。
+等原信解除保护后，先重新查询邮箱再重试。批量操作若在中途失败，前面的项目可能已经删除。
+再次删除已不存在的单封邮件返回 404。删除不能取消转发。
 
 兼容错误统一为单字段 `{"error":"..."}`。JSON、HTML、source、EML 与附件
 保留各自 Content-Type。facade 不改变 `/api/v1` 的任何路由或 DTO。
@@ -421,24 +448,24 @@ ID 视为不透明字符串。
 
 ## MailDev 迁移边界
 
-当前 MailDev 文档将 REST API 放在 `/api` 下，提供 `/api/email/summary` 和
+MailDev 3.0.1 文档将 REST API 放在 `/api` 下，提供 `/api/email/summary` 和
 `/api/email/delete`，读取详情时会标记已读，并使用 Socket.IO 事件。OwlMail 的
-可选 REST facade 覆盖文档化 HTTP 合约，原生 API 与实时协议仍有意采用不同设计。请对照
-[MailDev 官方 REST 参考](https://github.com/maildev/maildev/blob/main/docs/rest.md)
+可选 REST facade 支持相同的 16 组方法和路径，[配对测试](Comparison-and-Migration.md)中有 10 组样本存在差异。请对照
+[MailDev 官方 REST 参考](https://github.com/maildev/maildev/blob/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a/docs/rest.md)
 和下表验证客户端，不要直接假设可以无缝替换。
 
-| 范围 | 当前 MailDev | OwlMail |
+| 范围 | MailDev 3.0.1 | OwlMail |
 |---|---|---|
 | API 前缀 | `/api`，还可配置基础路径 | 启用 facade 后相同；原生路由继续保留 |
-| 列表结构 | MailDev 定义的邮件列表/摘要结构 | facade 相同；原生 `/api/v1` 使用 OwlMail 信封结构 |
+| 列表结构 | MailDev 定义的邮件列表/摘要结构 | facade 结构相似，字段和时间格式有差异。原生 `/api/v1` 使用 OwlMail 信封结构 |
 | 详情读取状态 | 获取详情即标记已读 | 仅 `/api/email/:id` 相同；原生详情无副作用 |
-| 批量删除 | `POST /api/email/delete` | facade 相同；原生批量路由继续保留 |
+| 批量删除 | `POST /api/email/delete` | facade 使用相同方法和路径，原信受保护时可返回 409 |
 | 实时协议 | Socket.IO，`newMail` / `deleteMail` | 原生 WebSocket，`new` / `delete` |
-| 配置 | MailDev 当前 CLI/配置项 | OwlMail 已文档化参数和受支持的 MailDev 环境变量别名 |
+| 配置 | MailDev 3.0.1 CLI/配置项 | OwlMail 已文档化参数和受支持的 MailDev 环境变量别名 |
 
 迁移自动化客户端前：
 
-1. 为未修改的 MailDev REST 客户端启用 facade，或将新代码迁移到 `/api/v1`。
+1. 用现有客户端验证 facade，或将新代码迁移到 `/api/v1`。
 2. 如有需要，可继续使用 `MAILDEV_BASE_PATHNAME` 作为 OwlMail base path 别名。
 3. 将 Socket.IO 客户端替换为原生 WebSocket 客户端；REST 开关不覆盖它。
 4. 使用原生详情路由时，仍需显式标记已读。

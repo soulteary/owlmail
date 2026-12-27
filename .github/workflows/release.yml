@@ -28,10 +28,122 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  image:
+    name: Build tagged source without publishing version aliases
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+      version: ${{ steps.source.outputs.app-version }}
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Validate the public release source
+        id: source
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF_NAME" == "$REQUESTED_VERSION" ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "v$version" == "$GITHUB_REF_NAME" ]]
+          test -f "docs/en/Release-$version.md"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_REF^{commit}")"
+          python3 -B scripts/release/public_scope.py
+          {
+            echo "app-version=$version"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "build-date=$(git show -s --format=%cI HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push release image by digest
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            VERSION=${{ steps.source.outputs.app-version }}
+            COMMIT=${{ steps.source.outputs.commit }}
+            BUILD_DATE=${{ steps.source.outputs.build-date }}
+            BRANCH=${{ github.ref_name }}
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.source.outputs.commit }}
+            org.opencontainers.image.version=${{ steps.source.outputs.app-version }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  native_probe:
+    name: Native image check (${{ matrix.arch }})
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout probe from the same commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.image.outputs.commit }}
+          persist-credentials: false
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify native release image
+        env:
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+          APP_VERSION: ${{ needs.image.outputs.version }}
+          COMMIT: ${{ needs.image.outputs.commit }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          image="$REGISTRY/$IMAGE_NAME@$IMAGE_DIGEST"
+          docker pull "$image"
+          bash scripts/release/native-probe.sh "$image" "$APP_VERSION" "$COMMIT" "$ARCH"
+
   release:
     name: Release
+    needs: [image, native_probe]
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +177,8 @@ jobs:
           fi
 
           git checkout --detach "${VERSION}"
+          test "$(git rev-parse HEAD)" = "${{ needs.image.outputs.commit }}"
+          python3 -B scripts/release/public_scope.py
           if [ ! -f VERSION ]; then
             echo "::error::Missing VERSION file at ${VERSION}"
             exit 1
@@ -80,10 +194,12 @@ jobs:
             exit 1
           fi
 
-          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "app-version=${VERSION#v}" >> "${GITHUB_OUTPUT}"
-          echo "commit=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
-          echo "notes=${NOTES}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "version=${VERSION}"
+            echo "app-version=${VERSION#v}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "notes=${NOTES}"
+          } >> "${GITHUB_OUTPUT}"
 
           if [[ "${VERSION}" == *-* ]]; then
             echo "prerelease=true" >> "${GITHUB_OUTPUT}"
@@ -155,7 +271,7 @@ jobs:
           go test -race ./...
 
       - name: Scan for reachable Go vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} ./...
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
 
       - name: Verify browser assets and documentation
         run: |
@@ -169,7 +285,7 @@ jobs:
           VERSION="${{ steps.release.outputs.version }}"
           APP_VERSION="${VERSION#v}"
           COMMIT="$(git rev-parse HEAD)"
-          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          BUILD_DATE="$(git show -s --format=%cI HEAD)"
           LDFLAGS="-s -w \
             -X github.com/soulteary/version-kit/v4.Version=${APP_VERSION} \
             -X github.com/soulteary/version-kit/v4.Commit=${COMMIT} \
@@ -315,10 +431,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Prepare image build metadata
-        id: build-meta
-        shell: bash
-        run: echo "build-date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${GITHUB_OUTPUT}"
+      - name: Attest release image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ needs.image.outputs.digest }}
+          push-to-registry: true
+
+      - name: Sign release image with Sigstore
+        env:
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+        run: cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Revalidate moving image tags
         id: moving-tags
@@ -354,43 +477,29 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
             type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
             type=raw,value=latest,enable=${{ steps.moving-tags.outputs.enabled == 'true' }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ steps.release.outputs.commit }}
-            org.opencontainers.image.version=${{ steps.release.outputs.app-version }}
-            org.opencontainers.image.licenses=MIT
 
-      - name: Build and push release image
-        id: image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ./Dockerfile
-          build-args: |
-            VERSION=${{ steps.release.outputs.app-version }}
-            COMMIT=${{ steps.release.outputs.commit }}
-            BUILD_DATE=${{ steps.build-meta.outputs.build-date }}
-            BRANCH=${{ steps.release.outputs.version }}
-          platforms: linux/amd64,linux/arm64
-          push: true
-          sbom: true
-          provenance: mode=max
-          tags: ${{ steps.image-meta.outputs.tags }}
-          labels: ${{ steps.image-meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Attest release image
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          subject-digest: ${{ steps.image.outputs.digest }}
-          push-to-registry: true
-
-      - name: Sign release image with Sigstore
+      - name: Promote verified release image
         env:
-          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
-        run: cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+          TAGS: ${{ steps.image-meta.outputs.tags }}
+          APP_VERSION: ${{ steps.release.outputs.app-version }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          source="$REGISTRY/$IMAGE_NAME@$IMAGE_DIGEST"
+          exact="$REGISTRY/$IMAGE_NAME:$APP_VERSION"
+          grep -Fxq "$exact" <<< "$TAGS"
+          promote() {
+            docker buildx imagetools create --tag "$1" "$source"
+            local published
+            published="$(docker buildx imagetools inspect "$1" | awk '$1 == "Digest:" && !found {print $2; found=1}')"
+            test "$published" = "$IMAGE_DIGEST"
+            echo "Verified $1 at $published"
+          }
+          promote "$exact"
+          while IFS= read -r tag; do
+            if [[ -n "$tag" && "$tag" != "$exact" ]]; then promote "$tag"; fi
+          done <<< "$TAGS"
 
       - name: Create release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6

@@ -86,5 +86,7 @@ def inspect(name, lab, reports):
 
 
 data = json.load(sys.stdin)
-for name in ("explicit", "verified"):
+if not __debug__ or data["policies"] not in (["explicit"], ["explicit", "verified"]):
+    raise RuntimeError("unexpected inspector scope")
+for name in data["policies"]:
     inspect(name, data["project"], data["reports"])

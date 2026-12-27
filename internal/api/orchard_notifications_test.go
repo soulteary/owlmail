@@ -19,9 +19,13 @@ import (
 )
 
 type orchardNotice struct {
-	Subject, Recipient, Phase, Group string
-	Copy                             string `json:"copy_id"`
-	Event                            string `json:"event_id"`
+	Subject, Recipient, Phase, Group, Route string
+	Delivery                                string `json:"delivery_id"`
+	RawHash                                 string `json:"copy_sha256"`
+	CalendarHash                            string `json:"ics_sha256"`
+	Deleted                                 bool
+	Copy                                    string `json:"copy_id"`
+	Event                                   string `json:"event_id"`
 }
 
 type orchardNotifications struct {
@@ -67,6 +71,9 @@ func TestOrchardNotifications(t *testing.T) {
 			model := batch.Policies[policy]
 			if model.Policy != policy || len(model.Receipts) != 8 || len(model.Control.Copies) != 2 || len(model.Stages) != 5 {
 				t.Fatal("incomplete SIM-01 notification policy")
+			}
+			if policy == mailbox.ExplicitHistory {
+				compareOrchardBusiness(t, model)
 			}
 			testOrchardNotifications(t, model, routes)
 		})
@@ -205,5 +212,74 @@ func testOrchardNotifications(t *testing.T, model orchardNotifications, routes m
 	for _, pair := range []map[string]string{shared, control} {
 		call(a, http.MethodGet, emails+"/"+pair[a], "", 404, nil)
 		checkRead(b, pair[b], false)
+	}
+}
+
+// The joint run emits only route labels. Bind each notification to its archived
+// copy, recipient and digest before using the original in-process API fixture.
+func compareOrchardBusiness(t *testing.T, model orchardNotifications) {
+	t.Helper()
+	raw, err := exec.CommandContext(t.Context(), "python3", "-B", "../../tests/multiuser/rehearsal/run.py").Output()
+	if err != nil {
+		t.Fatalf("offline SIM-01 business: %v", err)
+	}
+	var result struct {
+		Offline struct {
+			Review struct {
+				Digest string `json:"review_sha256"`
+			} `json:"T02.3"`
+			Batch struct {
+				Kind, Task, Source string
+				Policy             mailbox.ClaimPolicy
+				Gate               string `json:"public_gate"`
+				Tested             *bool  `json:"target_tested"`
+				Pilot              *bool  `json:"pilot_approved"`
+				Release            *bool  `json:"release_approved"`
+				Stages             map[string]map[string]int
+				Calendar           struct {
+					orchardNotifications
+					Review string `json:"review_sha256"`
+					Traces map[string]struct {
+						Copy     string `json:"copy_id"`
+						Attempt  int
+						Revision int   `json:"projection_revision"`
+						Pending  *bool `json:"projection_pending"`
+					}
+				}
+			} `json:"T16.2"`
+		}
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	b := result.Offline.Batch
+	c := b.Calendar
+	negative := func(flag *bool) bool { return flag != nil && !*flag }
+	if b.Kind != "mock" || b.Task != "T16.2" || b.Source != "offline" ||
+		b.Policy != mailbox.ExplicitHistory || c.Policy != b.Policy || model.Policy != b.Policy ||
+		b.Gate != "keep_closed" || !negative(b.Tested) || !negative(b.Pilot) || !negative(b.Release) ||
+		len(c.Review) != 64 || c.Review != result.Offline.Review.Digest ||
+		!maps.EqualFunc(b.Stages, model.Stages, maps.Equal[map[string]int, map[string]int]) ||
+		len(c.Receipts) != 8 || len(c.Traces) != 8 || len(c.Control.Copies) != 2 || c.Control.Run != model.Control.Run {
+		t.Fatal("unexpected joint business scope or participant stages")
+	}
+	compare := func(prior, observed orchardNotice) {
+		t.Helper()
+		route := map[string]string{"a2@orchard.test": "SIM-Route-A2", "a@orchard.test": "SIM-Route-A"}[prior.Recipient]
+		prior.Recipient, prior.Route = "", route
+		if route == "" || prior != observed || len(observed.RawHash) != 64 {
+			t.Fatal("joint notification differs from archived explicit-history copy")
+		}
+	}
+	for i, notice := range c.Receipts {
+		compare(model.Receipts[i], notice)
+		trace, ok := c.Traces[notice.Delivery]
+		if !ok || trace.Copy != notice.Copy || trace.Attempt != 1 || trace.Revision != 2 ||
+			!negative(trace.Pending) || len(notice.CalendarHash) != 64 {
+			t.Fatal("notification ledger mismatch")
+		}
+	}
+	for i, control := range c.Control.Copies {
+		compare(model.Control.Copies[i], control)
 	}
 }

@@ -1,17 +1,18 @@
 [
   {
     "project": "OwlMail",
-    "version": "0.15.6",
-    "sha": "2701dd8c19bf2771d33e14cdb8fc15f62b465beb",
-    "reviewed": "2026-12-26",
-    "source": "https://github.com/soulteary/owlmail",
-    "release": "https://github.com/soulteary/owlmail/releases/tag/v0.15.6"
+    "version": "0.17.0",
+    "kind": "local-source",
+    "reviewedSourceID": "src-sha256-9a148a0f7a09b4e1cd60732116a21d03d7307197c5663478a2075f2b5ca48a30",
+    "sourceID": "tests/compat/maildev/source_id.py",
+    "reviewed": "2026-12-27",
+    "source": "https://github.com/soulteary/owlmail"
   },
   {
     "project": "MailDev",
     "version": "3.0.1",
     "sha": "96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a",
-    "reviewed": "2026-12-26",
+    "reviewed": "2026-12-27",
     "source": "https://github.com/maildev/maildev",
     "release": "https://github.com/maildev/maildev/releases/tag/maildev%403.0.1",
     "postReleaseFix": "1be8e7f7c5c49c6324e3505aeedf66636a7aa500"

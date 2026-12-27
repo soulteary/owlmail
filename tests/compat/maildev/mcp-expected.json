@@ -1,0 +1,145 @@
+{
+  "observations": [
+    {
+      "count_after_id_only_delete": 0,
+      "detail_preserves_unread": true,
+      "product": "MailDev",
+      "profile": "enabled",
+      "prompts": [
+        "analyze-email-content",
+        "check-password-reset",
+        "monitor-email-delivery",
+        "verify-signup-email"
+      ],
+      "resources": [
+        "maildev://emails",
+        "maildev://stats"
+      ],
+      "tools": [
+        "maildev_delete_email",
+        "maildev_get_attachment",
+        "maildev_get_email",
+        "maildev_get_latest_email",
+        "maildev_search_emails"
+      ],
+      "transport": "Streamable HTTP"
+    },
+    {
+      "cursor_returned": true,
+      "detail_preserves_unread": true,
+      "product": "OwlMail",
+      "profile": "enabled",
+      "prompts": [
+        "password_reset_email",
+        "registration_verification_email",
+        "wait_for_delivery"
+      ],
+      "resources": [
+        "owlmail://inbox",
+        "owlmail://stats"
+      ],
+      "tools": [
+        "get_email",
+        "get_email_source",
+        "get_latest_email",
+        "list_attachments",
+        "list_emails",
+        "search_emails",
+        "wait_for_email"
+      ],
+      "transport": "Streamable HTTP"
+    },
+    {
+      "assertion_results": [
+        true,
+        false
+      ],
+      "attachment_bytes": 34,
+      "attachment_sha256": "1e85ec81b9800b4c443d39caca0d0926089a3ac201120db1ceb45b93789480b8",
+      "count_after_explicit_delete": 0,
+      "count_after_id_only_delete": 1,
+      "cursor_returned": true,
+      "detail_preserves_unread": true,
+      "explicit_mark_read": true,
+      "product": "OwlMail",
+      "profile": "extra",
+      "prompts": [
+        "password_reset_email",
+        "registration_verification_email",
+        "wait_for_delivery"
+      ],
+      "resources": [
+        "owlmail://inbox",
+        "owlmail://stats"
+      ],
+      "tools": [
+        "check_email",
+        "delete_email",
+        "get_attachment",
+        "get_email",
+        "get_email_source",
+        "get_latest_email",
+        "list_attachments",
+        "list_emails",
+        "mark_email_read",
+        "search_emails",
+        "wait_for_email"
+      ],
+      "transport": "Streamable HTTP"
+    },
+    {
+      "detail_preserves_unread": false,
+      "product": "MailDev",
+      "profile": "stdio",
+      "prompts": [
+        "analyze-email-content",
+        "check-password-reset",
+        "monitor-email-delivery",
+        "verify-signup-email"
+      ],
+      "resources": [
+        "maildev://emails",
+        "maildev://stats"
+      ],
+      "tools": [
+        "maildev_delete_email",
+        "maildev_get_attachment",
+        "maildev_get_email",
+        "maildev_get_latest_email",
+        "maildev_search_emails"
+      ],
+      "transport": "stdio"
+    },
+    {
+      "cursor_returned": true,
+      "detail_preserves_unread": true,
+      "product": "OwlMail",
+      "profile": "stdio",
+      "prompts": [
+        "password_reset_email",
+        "registration_verification_email",
+        "wait_for_delivery"
+      ],
+      "resources": [
+        "owlmail://inbox",
+        "owlmail://stats"
+      ],
+      "tools": [
+        "get_email",
+        "get_email_source",
+        "get_latest_email",
+        "list_attachments",
+        "list_emails",
+        "search_emails",
+        "wait_for_email"
+      ],
+      "transport": "stdio"
+    }
+  ],
+  "releases": {
+    "MailDev": "3.0.1",
+    "OwlMail": "0.17.0"
+  },
+  "sample": "tests/compat/maildev/sample.eml",
+  "sdk": "@modelcontextprotocol/sdk 1.32.3"
+}

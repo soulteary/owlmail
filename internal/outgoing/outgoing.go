@@ -257,8 +257,14 @@ func getRecipients(task *RelayTask, config *OutgoingConfig) []string {
 	return recipients
 }
 
-// filterRecipients applies allow/deny rules to recipients
-// Rules are processed in order, and the last matching rule wins (like MailDev)
+// AutoRelayRecipients resolves the effective targets without starting an SMTP
+// worker. The caller supplies the envelope recipients for one message.
+func (config *OutgoingConfig) AutoRelayRecipients(recipients []string) []string {
+	email := &types.Email{Envelope: &types.Envelope{To: recipients}}
+	return getRecipients(&RelayTask{Email: email, IsAutoRelay: true}, config)
+}
+
+// filterRecipients evaluates deny patterns before allow patterns.
 func (om *OutgoingMail) filterRecipients(recipients []string) []string {
 	return filterRecipients(recipients, om.configSnapshot())
 }

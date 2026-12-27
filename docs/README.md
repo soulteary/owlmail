@@ -4,9 +4,13 @@
 
 ## English
 
+OwlMail is a self-hosted email testing and delivery verification platform for developers, CI and AI agents.
+
 [Quick start](../README.md) · [All guides](./en/README.md) · [Configuration](./en/Configuration-Reference.md) · [Operations](./en/Operations.md) · [Sendmail](./en/Sendmail.md) · [Compare and migrate](./en/Comparison-and-Migration.md)
 
 ## 简体中文
+
+OwlMail 是面向开发者、CI 和 AI Agent 的自托管邮件测试与投递验证平台。
 
 [快速开始](../README.zh-CN.md) · [文档索引](./zh-CN/README.md) · [配置参考](./zh-CN/Configuration-Reference.md) · [运维](./zh-CN/Operations.md) · [Sendmail](./zh-CN/Sendmail.md) · [对比与迁移](./zh-CN/Comparison-and-Migration.md)
 
@@ -38,10 +42,11 @@
 | Run examples | [JavaScript, Python, Go and Compose](../examples/testing/README.md) · [Recipes](./en/Testing-Recipes.md) | [JavaScript、Python、Go 和 Compose](../examples/testing/README.zh-CN.md) · [测试配方](./zh-CN/Testing-Recipes.md) |
 | Connect an agent | [Agent setup](./en/AI-Agent-Testing.md) · [MCP tools](./en/MCP-Reference.md) · [SDK examples](../examples/testing/mcp/README.md) | [Agent 接入](./zh-CN/AI-Agent-Testing.md) · [MCP 工具](./zh-CN/MCP-Reference.md) · [SDK 示例](../examples/testing/mcp/README.zh-CN.md) |
 | Use REST and WebSocket | [API reference](./en/API-Reference.md) | [API 参考](./zh-CN/API-Reference.md) |
+| Check relay rules offline | [MailDev migration](./en/Relay-Rule-Migration.md) | [自动转发规则迁移](./zh-CN/Relay-Rule-Migration.md) |
 | Forward mail events | [Webhooks](./en/Webhook-Forwarding.md) · [Examples](../examples/webhooks/README.md) | [Webhook 转发](./zh-CN/Webhook-Forwarding.md) · [示例](../examples/webhooks/README.zh-CN.md) |
 | Deploy and operate | [Operations](./en/Operations.md) · [Security](./en/Security-Model.md) · [Architecture](./en/Architecture.md) | [运维与排障](./zh-CN/Operations.md) · [安全模型](./zh-CN/Security-Model.md) · [架构](./zh-CN/Architecture.md) |
 | Review multiuser testing | [Test-only candidate](./en/Multiuser-Candidate.md) | [仅供测试的多人模式候选](./zh-CN/Multiuser-Candidate.md) |
-| Review releases | [0.16.0](./en/Release-0.16.0.md) · [0.15.6](./en/Release-0.15.6.md) · [Release process](./en/Releasing.md) | [0.16.0](./zh-CN/Release-0.16.0.md) · [0.15.6](./zh-CN/Release-0.15.6.md) · [发布流程](./zh-CN/Releasing.md) |
+| Review releases | [0.17.0](./en/Release-0.17.0.md) · [0.16.0](./en/Release-0.16.0.md) · [Release process](./en/Releasing.md) | [0.17.0](./zh-CN/Release-0.17.0.md) · [0.16.0](./zh-CN/Release-0.16.0.md) · [发布流程](./zh-CN/Releasing.md) |
 
 **OpenAPI 3.1** · [JSON](../openapi/openapi.json) · [YAML](../openapi/openapi.yaml)
 

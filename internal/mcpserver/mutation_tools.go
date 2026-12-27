@@ -86,6 +86,9 @@ func registerMarkEmailRead(server *mcp.Server, tool *mcp.Tool, mailbox *mailserv
 			}
 			return nil, markEmailReadOutput{}, fmt.Errorf("storage failure while marking email read")
 		}
+		if label, ok := ctx.Value(clientLabelKey{}).(string); ok {
+			common.Log("MCP request_id=%s tool=mark_email_read id=%s client=%s", rand.Text(), input.ID, label)
+		}
 		return nil, markEmailReadOutput{ID: input.ID, Read: true}, nil
 	})
 }
@@ -98,8 +101,8 @@ func registerDeleteEmail(server *mcp.Server, tool *mcp.Tool, mailbox *mailserver
 		defer func() {
 			// Use a server-generated ID. Client JSON-RPC IDs, arguments and raw
 			// storage errors can contain credentials or message content.
-			common.Log("MCP request_id=%s tool=delete_email id=%s dry_run=%t result=%s duration_ms=%d",
-				rand.Text(), id, dryRun, outcome, time.Since(start).Milliseconds())
+			common.Log("MCP request_id=%s tool=delete_email id=%s dry_run=%t result=%s duration_ms=%d client=%s",
+				rand.Text(), id, dryRun, outcome, time.Since(start).Milliseconds(), clientLabel(ctx))
 		}()
 		if !validMutationArguments(req.Params.Arguments, input.ID, input.DryRun) {
 			return nil, deleteEmailOutput{}, fmt.Errorf("expected one exact email ID and an optional boolean dry_run")

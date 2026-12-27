@@ -110,14 +110,14 @@ class NotificationLab(Lab):
         if phase == "finish":
             self.advance("finish", None)
             return
-        for policy in ("explicit", "verified"):
+        for policy in self.policies:
             self.configure(policy)
             self.notify("post", policy)
             for case in ("shared", "domain", "tls", "offline"):
                 if case in ("tls", "offline"):
                     self.configure(policy, case)
                 self.control(policy, case)
-        self.configure("verified", "uncertain")
+        self.configure(self.policies[-1], "uncertain")
         token = json.loads((self.lab / "gorge/gorge.json").read_text())["serviceToken"]
         result = self.compose("run", "--rm", "-T", "--no-deps", "--use-aliases", "controls",
                               (HERE / "uncertain.py").read_text(), data=(token + "\n").encode())

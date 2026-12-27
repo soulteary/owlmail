@@ -31,6 +31,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Exclude isolated review builds from distribution
+        if: github.event_name != 'pull_request'
+        run: python3 -B scripts/release/public_scope.py
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

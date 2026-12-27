@@ -103,7 +103,7 @@ class Server:
                 self.command += ["-auto-relay", "-auto-relay-rules", folder / "rules.json"]
 
     @contextlib.contextmanager
-    def running(self, explicit=False):
+    def running(self, explicit=False, *, mcp=False, web_password=None):
         command = list(self.command)
         if explicit:
             # Use a free non-default SMTP port. The Web port always comes
@@ -117,13 +117,25 @@ class Server:
                 command[command.index("-smtp") + 1] = str(port)
         self.listener.unlink(missing_ok=True)
         env = {"HOME": str(self.folder), "TMPDIR": str(self.folder), "TZ": "UTC"}
+        if mcp:
+            if self.product == "MailDev":
+                env["TEST_MAILDEV_MCP"] = "1"
+            else:
+                command.append("-mcp-enabled")
+        if web_password:
+            require(self.product == "OwlMail", "unexpected web credentials")
+            env.update(OWLMAIL_WEB_USER="test", OWLMAIL_WEB_PASSWORD=web_password)
         with subprocess.Popen(command, cwd=self.folder, env=env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as proc:
             self.process = proc
+            ready = False
             try:
-                deadline = time.monotonic() + 15
+                # Importing the npm package on a busy worker can exceed 15 s.
+                # This startup bound is independent of all request deadlines.
+                deadline = time.monotonic() + (60 if self.product == "MailDev" else 15)
                 while not self.listener.is_file():
-                    require(proc.poll() is None and time.monotonic() < deadline, self.product + " failed to start")
+                    require(proc.poll() is None, self.product + " exited before binding")
+                    require(time.monotonic() < deadline, self.product + " startup timed out")
                     time.sleep(0.04)
                 info = json.loads(self.listener.read_text())
                 require(info["pid"] == proc.pid, "unexpected listener owner")
@@ -132,6 +144,7 @@ class Server:
                     setattr(self, name, info[name]["port"])
                 if explicit:
                     require(self.smtp == port, "unexpected explicit port")
+                ready = True
                 yield self
             finally:
                 self.sink.resume.set()
@@ -142,7 +155,8 @@ class Server:
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
-                require(proc.returncode == 0, self.product + " exited abnormally")
+                if ready:
+                    require(proc.returncode == 0, self.product + " exited abnormally")
 
     def request(self, method, path, payload=None):
         require(self.process.poll() is None, "test server stopped")

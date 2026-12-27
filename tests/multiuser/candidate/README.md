@@ -1,6 +1,8 @@
 # U3 local process checks
 
-[简体中文](README.zh-CN.md) · [Upstream identity lab](../README.md) · [Release criteria](../../../docs/en/Multiuser-Release-Readiness.md)
+[简体中文](README.zh-CN.md) · [Upstream identity lab](../README.md) · [Release criteria](../../../docs/en/Multiuser-Release-Readiness.md) · [P02 build instructions](build-pair.md) · [P05 restricted checks](../Acceptance.md) · [Joint SIM-01 rehearsal](../rehearsal/README.md)
+
+The example below uses the original dual-policy lab. Add `--explicit-only` for P04. This checks all 24 refusals and the extra policy refusal. Old mail must stay isolated with no automatic merge journal across recovery.
 
 Use two executables from the same review cycle. The candidate runs only in a disposable lab. The ordinary gated executable must reject the same valid multiuser configuration before creating an authority database. This runner does not build the binaries or modify any runtime gate.
 

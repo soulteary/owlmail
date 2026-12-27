@@ -1,6 +1,6 @@
 # OwlMail Documentation
 
-Welcome to the OwlMail documentation directory. This directory contains technical documentation, migration guides, and API reference materials.
+OwlMail is a self-hosted email testing and delivery verification platform for developers, CI and AI agents.
 
 ## 📸 Preview
 
@@ -30,10 +30,10 @@ Welcome to the OwlMail documentation directory. This directory contains technica
 
 - **[Delivery Waits and Test Runs](./Delivery-Waits-and-Test-Runs.md)**
   - Capture a cursor before triggering mail, wait for exact run/recipient matches,
-    and clean up one test run. Available in 0.16.0.
+    and clean up one test run. Available in 0.17.0.
 - **[Verification and Delivery Status](./Email-Verification-UI.md)**
   - Verify captured content and inspect or retry failed deliveries in the mailbox.
-    Available in 0.16.0.
+    Available in 0.17.0.
 - **[Browser and Container Regression Checks](./Browser-Regression-Testing.md)**
   - Run the live browser suite and validate packaged healthcheck behavior.
 
@@ -77,6 +77,8 @@ Welcome to the OwlMail documentation directory. This directory contains technica
     envelope handling, stable exit statuses, and safety boundaries.
   - **Other languages**: [简体中文](../zh-CN/Sendmail.md) | [Deutsch](../de/Sendmail.md) | [Français](../fr/Sendmail.md) | [Italiano](../it/Sendmail.md) | [日本語](../ja/Sendmail.md) | [한국어](../ko/Sendmail.md)
 
+- **[Check automatic relay rules before migrating from MailDev](./Relay-Rule-Migration.md)**
+
 - **[Webhook Forwarding](./Webhook-Forwarding.md)**
   - Use the embedded `/webhooks` configurator, or configure filtering, custom
     payload templates, HMAC signatures, retries, and integration with `soulteary/webhook` manually.
@@ -90,11 +92,11 @@ Welcome to the OwlMail documentation directory. This directory contains technica
 
 ### Release history
 
-See the current release [0.16.0](./Release-0.16.0.md) and the previous release [0.15.6](./Release-0.15.6.md) for installation, verification, upgrade and rollback instructions. See also the [changelog](../../CHANGELOG.md) and [Chinese release history](../zh-CN/README.md#发布历史).
+See the current release [0.17.0](./Release-0.17.0.md) and the previous release [0.16.0](./Release-0.16.0.md) for installation, verification, upgrade and rollback instructions. See also the [changelog](../../CHANGELOG.md) and [Chinese release history](../zh-CN/README.md#发布历史).
 
 | Series | Earlier releases, newest first |
 |---|---|
-| 0.15.x | [0.15.5](./Release-0.15.5.md) · [0.15.4](./Release-0.15.4.md) (incomplete publication) · [0.15.3](./Release-0.15.3.md) · [0.15.2](./Release-0.15.2.md) · [0.15.1](./Release-0.15.1.md) · [0.15.0](./Release-0.15.0.md) |
+| 0.15.x | [0.15.6](./Release-0.15.6.md) · [0.15.5](./Release-0.15.5.md) · [0.15.4](./Release-0.15.4.md) (incomplete publication) · [0.15.3](./Release-0.15.3.md) · [0.15.2](./Release-0.15.2.md) · [0.15.1](./Release-0.15.1.md) · [0.15.0](./Release-0.15.0.md) |
 | 0.14.x – 0.12.x | [0.14.0](./Release-0.14.0.md) · [0.14.0-alpha.1](./Release-0.14.0-alpha.1.md) (prerelease) · [0.13.0](./Release-0.13.0.md) · [0.12.0](./Release-0.12.0.md) |
 | 0.11.x | [0.11.4](./Release-0.11.4.md) · [0.11.3](./Release-0.11.3.md) · [0.11.2](./Release-0.11.2.md) · [0.11.1](./Release-0.11.1.md) · [0.11.0](./Release-0.11.0.md) (incomplete publication) |
 | 0.10.x – 0.5.x | [0.10.1](./Release-0.10.1.md) · [0.10.0](./Release-0.10.0.md) · [0.9.0](./Release-0.9.0.md) · [0.8.0](./Release-0.8.0.md) · [0.7.0](./Release-0.7.0.md) · [0.6.0](./Release-0.6.0.md) · [0.5.0](./Release-0.5.0.md) |
