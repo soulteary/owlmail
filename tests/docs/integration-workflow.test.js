@@ -302,7 +302,10 @@ test("standalone releases probe the candidate digest before signing and tagging"
   assert.equal(run.env.COMMIT, "${{ needs.image.outputs.commit }}");
   assert.equal(run.env.ARCH, "${{ matrix.arch }}");
   const script = read("scripts/release/native-probe.sh");
-  assert.ok(script.includes('.Config.Healthcheck.Test == ["CMD", "/app/owlmail", "healthcheck", "--container"]'));
+  const health = read("Dockerfile").match(/^HEALTHCHECK .*\n\s+CMD (.+)$/m);
+  assert.ok(health, "check the packaged shell-form health command");
+  assert.equal(health[1], "/app/owlmail healthcheck --container");
+  assert.ok(script.includes(`.Config.Healthcheck.Test == ["CMD-SHELL", "${health[1]}"]`));
   assert.ok(script.includes(".State.Health.Status"));
   assert.ok(script.includes('[[ "$state" == healthy ]]'));
   assert.ok(script.includes('[[ "$pid1" == /app/owlmail ]]'));

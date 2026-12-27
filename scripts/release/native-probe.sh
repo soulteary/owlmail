@@ -18,7 +18,9 @@ engine="$(docker info --format '{{.OSType}}/{{.Architecture}}')"
 docker image inspect "$image" | jq -e --arg arch "$arch" '
   .[0] | .Os == "linux" and .Architecture == $arch and
   .Config.Entrypoint == ["/app/owlmail"] and .Config.User == "owlmail" and
-  .Config.Healthcheck.Test == ["CMD", "/app/owlmail", "healthcheck", "--container"]
+  .Config.Healthcheck.Test == ["CMD-SHELL", "/app/owlmail healthcheck --container"] and
+  .Config.Healthcheck.Interval == 30000000000 and .Config.Healthcheck.Timeout == 3000000000 and
+  .Config.Healthcheck.StartPeriod == 5000000000 and .Config.Healthcheck.Retries == 3
 '
 container="$(docker run --detach --network none --pull never "$image")"
 trap 'docker rm --force "$container" >/dev/null' EXIT
