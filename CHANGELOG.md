@@ -11,7 +11,7 @@ All notable changes to OwlMail are documented in this file. The format follows
 - Configure separate HTTP MCP credentials and tool lists per client. The [two-agent example](examples/testing/mcp/README.md) checks both supported protocol generations. The mailbox stays shared.
 - Compare automatic relay rules offline with MailDev 3.0.1 using [check-relay-rules](docs/en/Relay-Rule-Migration.md). Existing OwlMail rule evaluation stays unchanged.
 - Refresh the [MailDev migration tests](tests/compat/maildev/README.md) and distinguish a relay still waiting for confirmation from a failed job. Document source protection on single-message deletion.
-- Test the standalone image by digest on native Linux amd64 and arm64 runners before assigning release tags. Keep signatures and provenance tied to the tested image.
+- Verify the standalone image by digest on native Linux amd64 and arm64 with Docker before assigning release tags. See the [signed image digest and Podman 5.8.3 health check settings](docs/en/Release-0.17.0.md#published-image-and-native-health-checks).
 - Keep the [P03 private staging template](scripts/release/p03/release.yml) for future use. Extend SIM-01 rehearsals while normal builds continue to refuse multiuser startup.
 - See the [0.17.0 release notes](docs/en/Release-0.17.0.md) for migration, verification and rollback.
 

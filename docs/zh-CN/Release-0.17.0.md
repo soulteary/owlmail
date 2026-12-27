@@ -22,7 +22,7 @@ OwlMail 是面向开发者、CI 和 AI Agent 的自托管邮件测试与投递�
 
 ## 安装
 
-发布工作流生成制品后，可使用以下命令。
+以下命令启动单机版，SMTP 和 Web 端口仅绑定在本机回环地址。
 
 ```bash
 docker pull ghcr.io/soulteary/owlmail:0.17.0
@@ -33,8 +33,28 @@ docker run --rm \
   ghcr.io/soulteary/owlmail:0.17.0
 ```
 
-如需可重复部署，请记录发布后的镜像摘要，并使用
-`ghcr.io/soulteary/owlmail@sha256:<digest>`。
+## 正式镜像与原生健康检查
+
+如需固定部署版本，请使用 `ghcr.io/soulteary/owlmail@sha256:<digest>` 格式的镜像引用。以下命令按摘要拉取 0.17.0 已签名的多架构镜像。
+
+```bash
+docker pull ghcr.io/soulteary/owlmail@sha256:c3fd8d16c8e3c543c28e2ceb5cd3c5358009e7a845cccd856ffd1ef38b5f2597
+```
+
+[Linux amd64](https://github.com/soulteary/owlmail/actions/runs/52150633059/job/161265476179) 和 [Linux arm64](https://github.com/soulteary/owlmail/actions/runs/52150633059/job/161265476188) 原生运行器上的 Docker 均按镜像内置配置自动执行健康检查，状态达到 `healthy`。两个容器的 PID 1 均为 `/app/owlmail`，存活和就绪检查均通过，版本为 `0.17.0`，对应提交 [`1e75d3d699b5`](https://github.com/soulteary/owlmail/commit/1e75d3d699b508580810fa4a2838c705b22647f7)。
+
+### Linux arm64 上的 Podman
+
+在 Podman 5.8.3 实测中，GHCR 镜像包含健康检查配置，但容器没有自动继承。容器内置探针命令、SMTP 收信、API 读取与删除均通过。如果容器没有健康状态，可在创建时显式设置探针。以下配置已实测达到 `healthy`，退出码为 0。此示例使用临时邮箱，容器停止后会删除测试邮件。
+
+```bash
+podman run --rm \
+  --health-cmd '/app/owlmail healthcheck --container' \
+  --health-interval 30s --health-timeout 3s \
+  --health-start-period 5s --health-retries 3 \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
+  ghcr.io/soulteary/owlmail@sha256:c3fd8d16c8e3c543c28e2ceb5cd3c5358009e7a845cccd856ffd1ef38b5f2597
+```
 
 ## 发布文件
 
