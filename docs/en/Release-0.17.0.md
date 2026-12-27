@@ -22,8 +22,7 @@ For messages without a `Date` header the API timestamp can change after reopenin
 
 ## Install
 
-Use the following commands once the tagged release workflow has made the
-artifacts available.
+Run the standalone server with SMTP and the web interface bound to localhost.
 
 ```bash
 docker pull ghcr.io/soulteary/owlmail:0.17.0
@@ -34,8 +33,28 @@ docker run --rm \
   ghcr.io/soulteary/owlmail:0.17.0
 ```
 
-For repeatable deployment, record the published manifest digest and use
-`ghcr.io/soulteary/owlmail@sha256:<digest>`.
+## Published image and native health checks
+
+For repeatable deployments, replace the tag with an immutable reference in the form `ghcr.io/soulteary/owlmail@sha256:<digest>`. Pull the signed multi-platform image for 0.17.0 by digest.
+
+```bash
+docker pull ghcr.io/soulteary/owlmail@sha256:c3fd8d16c8e3c543c28e2ceb5cd3c5358009e7a845cccd856ffd1ef38b5f2597
+```
+
+Docker reported `healthy` on native [Linux amd64](https://github.com/soulteary/owlmail/actions/runs/52150633059/job/161265476179) and [Linux arm64](https://github.com/soulteary/owlmail/actions/runs/52150633059/job/161265476188) runners using the image's own health check. Both ran `/app/owlmail` as PID 1, passed the liveness and readiness checks, and reported version `0.17.0` at [`1e75d3d699b5`](https://github.com/soulteary/owlmail/commit/1e75d3d699b508580810fa4a2838c705b22647f7).
+
+### Podman on Linux arm64
+
+In our Podman 5.8.3 test, the image in GHCR included the health check, but the container did not inherit it. The built-in probe commands, SMTP delivery, API retrieval and deletion all passed. If no health status appears, set the probe explicitly when creating the container. These settings produced `healthy` with exit code 0. This example removes the test inbox when the container stops.
+
+```bash
+podman run --rm \
+  --health-cmd '/app/owlmail healthcheck --container' \
+  --health-interval 30s --health-timeout 3s \
+  --health-start-period 5s --health-retries 3 \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
+  ghcr.io/soulteary/owlmail@sha256:c3fd8d16c8e3c543c28e2ceb5cd3c5358009e7a845cccd856ffd1ef38b5f2597
+```
 
 ## Release artifacts
 
