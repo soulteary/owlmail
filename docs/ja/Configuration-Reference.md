@@ -2,7 +2,7 @@
 
 [日本語で始める](../../README.ja.md) · [English](../en/Configuration-Reference.md) · [한국어](../ko/Configuration-Reference.md)
 
-[0.17.0](../en/Release-0.17.0.md) の単体運用を基準に、追加の MCP ツールと実験用の項目を別表にまとめています。既定値の `-` は未設定を示します。
+[0.17.1](../en/Release-0.17.1.md) の単体運用を基準に、追加の MCP ツールと実験用の項目を別表にまとめています。既定値の `-` は未設定を示します。
 
 ## 設定の優先順位
 
@@ -110,7 +110,7 @@
 
 | 引数 | 環境変数 | 既定値 | 説明 |
 |---|---|---|---|
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.17.0 では、認証付き HTTP MCP で個別に有効にするツールをカンマ区切りで指定します。`get_attachment` と `check_email` は読み取り専用です。`mark_email_read` と `delete_email` はメールボックスを変更します。 |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.17.1 では、認証付き HTTP MCP で個別に有効にするツールをカンマ区切りで指定します。`get_attachment` と `check_email` は読み取り専用です。`mark_email_read` と `delete_email` はメールボックスを変更します。 |
 | `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | `mcp-clients-file` を使うと HTTP エージェントごとに Bearer トークンとツールを設定できます。Basic 認証から切り替わるのは `/mcp` のみです。メールボックスは共有のままです。 |
 
 `delete_email` は既定では削除内容をプレビューします。対象の ID を利用者に示し、明示的な承認を得た後に同じ ID と `dry_run: false` を指定します。[MCP の詳細](../en/MCP-Reference.md#optional-http-tools)

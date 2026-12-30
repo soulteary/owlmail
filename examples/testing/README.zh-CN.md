@@ -3,12 +3,12 @@
 在仓库根目录执行命令，使用独立的一次性 OwlMail 实例并关闭外发。
 示例仅依赖标准库，所有邮件都使用虚构的测试地址。
 
-[MCP Go SDK 示例](mcp/README.zh-CN.md)覆盖默认只读流程和0.17.0 可选 HTTP 操作。
+[MCP Go SDK 示例](mcp/README.zh-CN.md)覆盖默认只读流程和0.17.1 可选 HTTP 操作。
 示例自行启动临时实例，无需先启动 Compose 服务。
 
 ## 启动稳定版
 
-[Compose](compose.yaml) 固定使用 [OwlMail 0.17.0](../../docs/zh-CN/Release-0.17.0.md)，
+[Compose](compose.yaml) 固定使用 [OwlMail 0.17.1](../../docs/zh-CN/Release-0.17.1.md)，
 仅在本机回环地址发布 SMTP 和 HTTP 端口，并等待 `/readyz` 就绪。如需复现同一镜像，
 可将标签替换为验证过的 manifest digest。
 

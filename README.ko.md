@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 컨테이너가 시작되면 메일을 보내기 전에 `/readyz`가 `HTTP 200`을 반환하는지 확인하세요.
@@ -79,8 +79,8 @@ Linux amd64 또는 arm64에서 Docker로 직접 호스팅하거나 웹 UI가 내
 
 | 빌드 또는 모드 | 사용 가능한 기능 |
 |---|---|
-| [0.17.0](docs/en/Release-0.17.0.md) | 빠른 시작은 `standalone` 모드를 사용합니다. SMTP 메일 수신, 브라우저에서 내용 확인, REST 또는 WebSocket을 통한 전송 검증을 지원합니다. MCP는 기본적으로 비활성화되어 있으며 활성화하면 읽기 전용 도구 7개를 제공합니다. |
-| 0.17.0 · 선택적 HTTP 도구 | 인증을 사용하는 단독 실행 HTTP에서만 `-mcp-extra-tools`로 `get_attachment`, `check_email`, `mark_email_read`, `delete_email`을 개별적으로 활성화할 수 있습니다. 디렉터리를 읽는 stdio는 항상 읽기 전용 도구 7개만 제공합니다. |
+| [0.17.1](docs/en/Release-0.17.1.md) | 빠른 시작은 `standalone` 모드를 사용합니다. SMTP 메일 수신, 브라우저에서 내용 확인, REST 또는 WebSocket을 통한 전송 검증을 지원합니다. MCP는 기본적으로 비활성화되어 있으며 활성화하면 읽기 전용 도구 7개를 제공합니다. |
+| 0.17.1 · 선택적 HTTP 도구 | 인증을 사용하는 단독 실행 HTTP에서만 `-mcp-extra-tools`로 `get_attachment`, `check_email`, `mark_email_read`, `delete_email`을 개별적으로 활성화할 수 있습니다. 디렉터리를 읽는 stdio는 항상 읽기 전용 도구 7개만 제공합니다. |
 | 다중 사용자 | 일반 바이너리와 컨테이너 이미지는 `-mode multiuser`로 시작하는 요청을 거부합니다. [격리된 후보 빌드](docs/en/Multiuser-Candidate.md)는 테스트 전용입니다. |
 
 CI에서는 버전이나 이미지 다이제스트를 고정하세요. `main`은 개발 버전, `latest`는 최신 안정 버전을 가리킵니다. `0.17` 태그는 0.17.x가 프로젝트 전체의 최신 안정 버전일 때만 갱신됩니다. 배포 파일은 [Releases](https://github.com/soulteary/owlmail/releases)에서 확인하세요.
@@ -140,7 +140,7 @@ OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^
 
 에이전트는 가입 메일이 도착했는지 확인하고, 비밀번호 재설정 링크를 열지 않고도 호스트를 검사하거나 6자리 숫자를 인증 코드 후보로 추출할 수 있습니다. 링크나 코드를 로그에 남기지 말고 결과만 보고하도록 지시하세요.
 
-OwlMail **0.17.0**에서는 HTTP MCP가 기본적으로 비활성화되어 있습니다. 활성화하면 읽기 전용 도구 7개를 사용할 수 있습니다. 단독 실행 모드에서 HTTP 인증을 설정하면 도구 4개를 추가로 선택해 활성화할 수 있습니다.
+OwlMail **0.17.1**에서는 HTTP MCP가 기본적으로 비활성화되어 있습니다. 활성화하면 읽기 전용 도구 7개를 사용할 수 있습니다. 단독 실행 모드에서 HTTP 인증을 설정하면 도구 4개를 추가로 선택해 활성화할 수 있습니다.
 
 | 작업 | 기본 도구 | 선택적 HTTP 도구 | 예시 |
 |---|---|---|---|
@@ -180,7 +180,7 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| MailDev 3.0.1 연동 방식 | OwlMail 0.17.0 기본 API로 이전 |
+| MailDev 3.0.1 연동 방식 | OwlMail 0.17.1 기본 API로 이전 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails`는 페이지 단위의 객체를 반환합니다. `skip` 대신 `offset`을 사용하세요. |
 | `GET /api/email/:id`는 읽음 처리 | `GET /api/v1/emails/:id`는 읽음 상태를 유지합니다. 읽음 처리는 `PATCH /api/v1/emails/:id/read`를 사용하세요. |
@@ -205,10 +205,10 @@ curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:10
 
 먼저 1025번과 1080번 포트를 비우고 다음 방법 중 하나를 선택하세요. [릴리스 바이너리](https://github.com/soulteary/owlmail/releases)를 다운로드해 이름을 `owlmail`로 바꾸고 Unix에서는 `chmod +x owlmail`을 실행하세요. `./owlmail -mail-directory ./mail`로 시작합니다. 실행에는 Go, Node.js, Bun이 필요하지 않습니다.
 
-소스에서 설치하거나 빌드하려면 Go 1.27.5 이상이 필요합니다. 0.17.0을 설치할 때는 Go 바이너리 디렉터리를 `PATH`에 추가하고 `./owlmail` 대신 `owlmail`을 사용하세요. `go install`로 설치하면 `dev`로 표시될 수 있습니다. `go version -m "$(command -v owlmail)"` 명령으로 모듈 버전을 확인하세요.
+소스에서 설치하거나 빌드하려면 Go 1.27.5 이상이 필요합니다. 0.17.1을 설치할 때는 Go 바이너리 디렉터리를 `PATH`에 추가하고 `./owlmail` 대신 `owlmail`을 사용하세요. `go install`로 설치하면 `dev`로 표시될 수 있습니다. `go version -m "$(command -v owlmail)"` 명령으로 모듈 버전을 확인하세요.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.1
 owlmail -mail-directory ./mail
 ```
 
@@ -246,7 +246,7 @@ go build -o owlmail ./cmd/owlmail
 ## 문서와 피드백
 
 - [문서](docs/ko/README.md) · [API와 OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/ko/Sendmail.md) · [아키텍처](docs/en/Architecture.md)
-- [0.17.0 릴리스 노트](docs/en/Release-0.17.0.md) · [이전 릴리스 0.16.0](docs/en/Release-0.16.0.md) · [변경 기록](CHANGELOG.md)
+- [0.17.1 릴리스 노트](docs/en/Release-0.17.1.md) · [이전 릴리스 0.17.0](docs/en/Release-0.17.0.md) · [변경 기록](CHANGELOG.md)
 - [기여 가이드](.github/CONTRIBUTING.ko.md) · [문제 재현 방법과 함께 신고하기](https://github.com/soulteary/owlmail/issues) · [보안 문제 비공개 신고](.github/SECURITY.ko.md)
 
 ## 라이선스와 감사의 말

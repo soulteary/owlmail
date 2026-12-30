@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 Dopo l’avvio del contenitore, attendi che `/readyz` restituisca `HTTP 200` prima di inviare la mail.
@@ -79,8 +79,8 @@ Ospita OwlMail con Docker su Linux amd64 o arm64, oppure usa [un unico eseguibil
 
 | Versione o modalità | Funzioni disponibili |
 |---|---|
-| [0.17.0](docs/en/Release-0.17.0.md) | L’avvio rapido usa la modalità `standalone`. Acquisisci email via SMTP, esaminale nel browser e verifica la consegna tramite REST o WebSocket. MCP è disattivato per impostazione predefinita e offre sette strumenti di sola lettura quando è attivo. |
-| 0.17.0 · Strumenti HTTP facoltativi | Solo in modalità autonoma con HTTP autenticato puoi attivare singolarmente `get_attachment`, `check_email`, `mark_email_read` e `delete_email` con `-mcp-extra-tools`. L’accesso alla directory tramite stdio offre sempre solo i sette strumenti di sola lettura. |
+| [0.17.1](docs/en/Release-0.17.1.md) | L’avvio rapido usa la modalità `standalone`. Acquisisci email via SMTP, esaminale nel browser e verifica la consegna tramite REST o WebSocket. MCP è disattivato per impostazione predefinita e offre sette strumenti di sola lettura quando è attivo. |
+| 0.17.1 · Strumenti HTTP facoltativi | Solo in modalità autonoma con HTTP autenticato puoi attivare singolarmente `get_attachment`, `check_email`, `mark_email_read` e `delete_email` con `-mcp-extra-tools`. L’accesso alla directory tramite stdio offre sempre solo i sette strumenti di sola lettura. |
 | Modalità multiutente | La versione standard, sia come binario sia come immagine del contenitore, rifiuta l’avvio con `-mode multiuser`. La [versione candidata isolata](docs/en/Multiuser-Candidate.md) serve solo per i test. |
 
 Per la CI fissa una versione o il digest dell’immagine. `main` segue lo sviluppo e `latest` l’ultima versione stabile. Il tag `0.17` viene aggiornato solo se la versione 0.17.x pubblicata è la più recente tra tutte le versioni stabili del progetto. Consulta i [file pubblicati](https://github.com/soulteary/owlmail/releases).
@@ -140,7 +140,7 @@ Cerca `PASS` nel risultato. Anche se alla scadenza è arrivata solo una parte de
 
 Un agente può verificare l’arrivo di un’email di registrazione, controllare l’host di un link di reimpostazione della password senza aprirlo e segnalare un possibile codice a sei cifre. Chiedigli di comunicare l’esito senza registrare link o codici nei log.
 
-OwlMail **0.17.0** tiene MCP su HTTP disattivato per impostazione predefinita. Quando lo attivi, hai a disposizione sette strumenti di sola lettura. In modalità autonoma con HTTP autenticato puoi attivare singolarmente altri quattro strumenti.
+OwlMail **0.17.1** tiene MCP su HTTP disattivato per impostazione predefinita. Quando lo attivi, hai a disposizione sette strumenti di sola lettura. In modalità autonoma con HTTP autenticato puoi attivare singolarmente altri quattro strumenti.
 
 | Attività | Strumenti predefiniti | Strumenti HTTP facoltativi | Esempio |
 |---|---|---|---|
@@ -180,7 +180,7 @@ Configura il client con l’indirizzo Web di OwlMail mantenendo i percorsi `/api
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| Integrazione con MailDev 3.0.1 | Passaggio all’API nativa di OwlMail 0.17.0 |
+| Integrazione con MailDev 3.0.1 | Passaggio all’API nativa di OwlMail 0.17.1 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails` restituisce un oggetto paginato. Usa `offset` al posto di `skip`. |
 | `GET /api/email/:id` segna il messaggio come letto | `GET /api/v1/emails/:id` conserva lo stato di lettura. Per segnarlo come letto usa `PATCH /api/v1/emails/:id/read`. |
@@ -205,10 +205,10 @@ Nei [16 casi di compatibilità REST MailDev](tests/compat/maildev/README.md), 6 
 
 Scegli un metodo e libera prima le porte 1025 e 1080. Scarica un [binario pubblicato](https://github.com/soulteary/owlmail/releases), rinominalo `owlmail` ed esegui `chmod +x owlmail` su Unix. Avvialo con `./owlmail -mail-directory ./mail`. Per eseguirlo non occorrono Go, Node.js o Bun.
 
-Entrambi i metodi di installazione da sorgente richiedono Go 1.27.5+. Per installare la versione 0.17.0 aggiungi la directory dei binari Go al `PATH` e usa `owlmail` al posto di `./owlmail`. Dopo `go install` il programma può mostrare `dev`. Verifica la versione del modulo con `go version -m "$(command -v owlmail)"`.
+Entrambi i metodi di installazione da sorgente richiedono Go 1.27.5+. Per installare la versione 0.17.1 aggiungi la directory dei binari Go al `PATH` e usa `owlmail` al posto di `./owlmail`. Dopo `go install` il programma può mostrare `dev`. Verifica la versione del modulo con `go version -m "$(command -v owlmail)"`.
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.1
 owlmail -mail-directory ./mail
 ```
 
@@ -246,7 +246,7 @@ In una rete di sviluppo o CI fidata usa un solo processo di scrittura per ogni d
 ## Documentazione e feedback
 
 - [Documentazione](docs/it/README.md) · [API e OpenAPI](docs/en/API-Reference.md) · [CLI sendmail](docs/it/Sendmail.md) · [Architettura](docs/en/Architecture.md)
-- [Note di rilascio 0.17.0](docs/en/Release-0.17.0.md) · [Versione precedente 0.16.0](docs/en/Release-0.16.0.md) · [Registro delle modifiche](CHANGELOG.md)
+- [Note di rilascio 0.17.1](docs/en/Release-0.17.1.md) · [Versione precedente 0.17.0](docs/en/Release-0.17.0.md) · [Registro delle modifiche](CHANGELOG.md)
 - [Contribuire](.github/CONTRIBUTING.it.md) · [Segnalare un problema riproducibile](https://github.com/soulteary/owlmail/issues) · [Segnalare un problema di sicurezza in privato](.github/SECURITY.it.md)
 
 ## Licenza e ringraziamenti

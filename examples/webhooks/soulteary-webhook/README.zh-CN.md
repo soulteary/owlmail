@@ -1,10 +1,10 @@
-# OwlMail 0.17.0 + `soulteary/webhook:runner-7.3.4`
+# OwlMail 0.17.1 + `soulteary/webhook:runner-7.3.4`
 
 向 OwlMail 发送一封测试邮件，观察 [WebHook](https://github.com/soulteary/webhook)
 如何校验 HMAC-SHA256 签名、将 JSON 字段映射为环境变量并执行 `print-email.sh`。
 脚本只打印摘要，不会转发邮件。
 
-[Compose](compose.yaml) 固定使用 `ghcr.io/soulteary/owlmail:0.17.0` 和
+[Compose](compose.yaml) 固定使用 `ghcr.io/soulteary/owlmail:0.17.1` 和
 `soulteary/webhook:runner-7.3.4`。`runner` 镜像提供脚本需要的 `/bin/sh` 和健康检查
 需要的 BusyBox `wget`。请确保 UID/GID 65532 能读取挂载的模板和脚本，并能执行脚本。
 
@@ -112,8 +112,8 @@ owlmail -webhook-config owlmail.json
 ## 升级与回滚
 
 先停止原有服务，保留共享密钥、字段映射和回环地址绑定。如果挂载了 `/app/mail` 邮件卷，
-请在停机时完整备份。OwlMail 0.17.0 沿用 0.15.5 的存储格式，应用回滚时恢复旧版镜像
-或可执行文件即可。详见 [0.17.0 升级兼容性和回滚](../../../docs/zh-CN/Release-0.17.0.md#升级兼容性和回滚)。
+请在停机时完整备份。OwlMail 0.17.1 沿用 0.15.5 的存储格式，应用回滚时恢复旧版镜像
+或可执行文件即可。详见 [0.17.1 升级兼容性和回滚](../../../docs/zh-CN/Release-0.17.1.md#升级兼容性和回滚)。
 
 带身份验证的 HTTP 反向代理可以保护 Web 界面，但不能保护 SMTP。请将 1025 端口绑定到可信接口，
 或通过网络策略、防火墙或私有隧道隔离。实际部署时请启用 Web Basic Auth，关闭调试日志，

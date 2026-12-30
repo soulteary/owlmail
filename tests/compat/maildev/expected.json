@@ -89,7 +89,7 @@
   },
   "releases": {
     "MailDev": "3.0.1",
-    "OwlMail": "0.17.0"
+    "OwlMail": "0.17.1"
   },
   "routes": {
     "DELETE /api/email/:id": {

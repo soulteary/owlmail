@@ -1,6 +1,6 @@
 # MCP 参考
 
-OwlMail **0.17.0** 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
+OwlMail **0.17.1** 通过兼容两个协议时代的 Streamable HTTP 与 `owlmail mcp-stdio`
 默认提供七个只读工具。
 
 从 [0.12.0](./Release-0.12.0.md) 起，邮件详情提供可选 `reply_to` 地址列表，用于表示有效
@@ -71,7 +71,7 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 
 ## HTTP 扩展工具配置
 
-OwlMail 0.17.0 可独立启用四个扩展工具。`get_attachment` 和 `check_email` 只读，`mark_email_read` 和 `delete_email` 可修改邮箱。通过 `-mcp-extra-tools` 参数选择。列表默认为空，关闭所有扩展工具。
+OwlMail 0.17.1 可独立启用四个扩展工具。`get_attachment` 和 `check_email` 只读，`mark_email_read` 和 `delete_email` 可修改邮箱。通过 `-mcp-extra-tools` 参数选择。列表默认为空，关闭所有扩展工具。
 
 先在服务环境中设置 `OWLMAIL_WEB_PASSWORD`，再用固定用户名运行程序。先停止之前的实例，再从同一工作目录启动，复用 `./mail`。以下示例只增加两个只读工具。
 

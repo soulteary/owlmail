@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 容器启动后，先检查 `/readyz`，看到 `HTTP 200` 再发信。
@@ -79,8 +79,8 @@ MAIL
 
 | 版本或模式 | 可用功能 |
 |---|---|
-| [0.17.0](docs/zh-CN/Release-0.17.0.md) | 快速开始采用单机模式 `standalone`，支持 SMTP 收信、浏览器检查和 REST 或 WebSocket 投递验证。MCP 默认关闭，启用后提供七个只读工具。 |
-| 0.17.0 · 可选 HTTP 工具 | 仅启用认证的单机 HTTP 服务可以通过 `-mcp-extra-tools` 逐项启用 `get_attachment`、`check_email`、`mark_email_read` 和 `delete_email`。目录 stdio 固定提供七个只读工具。 |
+| [0.17.1](docs/zh-CN/Release-0.17.1.md) | 快速开始采用单机模式 `standalone`，支持 SMTP 收信、浏览器检查和 REST 或 WebSocket 投递验证。MCP 默认关闭，启用后提供七个只读工具。 |
+| 0.17.1 · 可选 HTTP 工具 | 仅启用认证的单机 HTTP 服务可以通过 `-mcp-extra-tools` 逐项启用 `get_attachment`、`check_email`、`mark_email_read` 和 `delete_email`。目录 stdio 固定提供七个只读工具。 |
 | 多人模式 | 正常二进制和容器镜像拒绝以 `-mode multiuser` 启动。[隔离候选](docs/zh-CN/Multiuser-Candidate.md)仅用于测试。 |
 
 CI 建议固定版本或镜像摘要。`main` 跟随开发分支，`latest` 跟随最新稳定版。仅当 0.17.x 是整个项目的最新稳定版时，发布流程才会更新 `0.17` 标签。已发布制品见 [Releases](https://github.com/soulteary/owlmail/releases)。
@@ -140,7 +140,7 @@ OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^
 
 你可以让 Agent 确认注册邮件是否送达，在不打开密码重置链接的情况下核对域名，或提取六位数字作为验证码候选。让 Agent 只报告核验结果，避免把链接或验证码写入日志。
 
-OwlMail **0.17.0** 默认关闭 HTTP MCP。开启后提供七个只读工具。启用认证的单机 HTTP 服务还可逐项开启四个额外工具。
+OwlMail **0.17.1** 默认关闭 HTTP MCP。开启后提供七个只读工具。启用认证的单机 HTTP 服务还可逐项开启四个额外工具。
 
 | 任务 | 默认工具 | 可选 HTTP 工具 | 示例 |
 |---|---|---|---|
@@ -180,7 +180,7 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| MailDev 3.0.1 接入方式 | 改用 OwlMail 0.17.0 原生接口 |
+| MailDev 3.0.1 接入方式 | 改用 OwlMail 0.17.1 原生接口 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails` 返回分页对象，使用 `offset` 替代 `skip`。 |
 | `GET /api/email/:id` 自动标记已读 | `GET /api/v1/emails/:id` 保留已读状态。标记已读需调用 `PATCH /api/v1/emails/:id/read`。 |
@@ -205,10 +205,10 @@ curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:10
 
 先腾出本机端口 1025 和 1080，再任选一种方式启动。从 [Releases](https://github.com/soulteary/owlmail/releases) 下载对应平台的程序，重命名为 `owlmail`，Unix 下执行 `chmod +x owlmail`。运行 `./owlmail -mail-directory ./mail` 即可，无需安装 Go、Node.js 或 Bun。
 
-以下两种源码安装方式都需要 Go 1.27.5 或更高版本。用 `go install` 安装 0.17.0 后，将 Go 的可执行文件目录加入 `PATH`，后续命令中的 `./owlmail` 改用 `owlmail`。如果程序显示 `dev`，可用 `go version -m "$(command -v owlmail)"` 确认模块版本。
+以下两种源码安装方式都需要 Go 1.27.5 或更高版本。用 `go install` 安装 0.17.1 后，将 Go 的可执行文件目录加入 `PATH`，后续命令中的 `./owlmail` 改用 `owlmail`。如果程序显示 `dev`，可用 `go version -m "$(command -v owlmail)"` 确认模块版本。
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.1
 owlmail -mail-directory ./mail
 ```
 
@@ -246,7 +246,7 @@ go build -o owlmail ./cmd/owlmail
 ## 文档与反馈
 
 - [文档索引](docs/zh-CN/README.md) · [API 与 OpenAPI](docs/zh-CN/API-Reference.md) · [Sendmail 兼容 CLI](docs/zh-CN/Sendmail.md) · [架构](docs/zh-CN/Architecture.md)
-- [0.17.0 发布说明](docs/zh-CN/Release-0.17.0.md) · [上一版 0.16.0 发布说明](docs/zh-CN/Release-0.16.0.md) · [变更记录](CHANGELOG.md)
+- [0.17.1 发布说明](docs/zh-CN/Release-0.17.1.md) · [上一版 0.17.0 发布说明](docs/zh-CN/Release-0.17.0.md) · [变更记录](CHANGELOG.md)
 - [贡献指南](.github/CONTRIBUTING.zh-CN.md) · [提交问题与复现步骤](https://github.com/soulteary/owlmail/issues) · [私下报告安全问题](.github/SECURITY.zh-CN.md)
 
 ## 许可证与致谢

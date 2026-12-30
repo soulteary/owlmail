@@ -1,6 +1,6 @@
 # MCP reference
 
-OwlMail **0.17.0** defaults to seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`. These tools support cursor-aware delivery waits and test-run selectors.
+OwlMail **0.17.1** defaults to seven read-only tools over dual-era Streamable HTTP and `owlmail mcp-stdio`. These tools support cursor-aware delivery waits and test-run selectors.
 
 ## Transports
 

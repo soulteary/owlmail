@@ -320,7 +320,7 @@ Retries send the same body and delivery ID but a fresh timestamp and nonce.
 ## Send to `soulteary/webhook`
 
 The [Compose example](../../examples/webhooks/soulteary-webhook/compose.yaml)
-pins `ghcr.io/soulteary/owlmail:0.17.0` and `soulteary/webhook:runner-7.3.4`.
+pins `ghcr.io/soulteary/owlmail:0.17.1` and `soulteary/webhook:runner-7.3.4`.
 Free ports `1025` and `1080` by stopping the host process above or, for the
 quick start container, running `docker stop owlmail`. Check that `9000` is also
 available. The container engine needs read access to the example directory

@@ -2,8 +2,8 @@
 
 By default, an agent can wait for delivery, inspect a message and extract
 a verification code or link through seven read-only MCP tools. This workflow
-works with [OwlMail 0.17.0](./Release-0.17.0.md) and the current checkout.
-OwlMail 0.17.0 also offers four optional tools over authenticated HTTP.
+works with [OwlMail 0.17.1](./Release-0.17.1.md) and the current checkout.
+OwlMail 0.17.1 also offers four optional tools over authenticated HTTP.
 The [0.11.1 release notes](./Release-0.11.1.md) document the addition of
 delivery cursors and test-run filters to both MCP transports.
 

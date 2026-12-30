@@ -2,7 +2,7 @@
 
 [English](../en/Delivery-Waits-and-Test-Runs.md) · [简体中文](./Delivery-Waits-and-Test-Runs.md)
 
-示例使用 [OwlMail 0.17.0](./Release-0.17.0.md)。
+示例使用 [OwlMail 0.17.1](./Release-0.17.1.md)。
 [0.11.1 发布说明](./Release-0.11.1.md) 记录了投递游标、按批次筛选和清理功能。
 
 ## 等待本次投递

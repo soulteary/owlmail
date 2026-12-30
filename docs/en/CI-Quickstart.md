@@ -1,6 +1,6 @@
 # CI quickstart
 
-This job runs the OwlMail 0.17.0 image once published in a disposable container.
+This job runs the OwlMail 0.17.1 image once published in a disposable container.
 Pin its verified manifest digest for exact reproducibility. The repository's
 [Integration Examples workflow](../../.github/workflows/integration-examples.yml)
 builds the current checkout and runs both cursor and polling examples.
@@ -19,12 +19,12 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Start OwlMail 0.17.0
+      - name: Start OwlMail 0.17.1
         run: |
           docker run -d --name owlmail-ci \
             -p 127.0.0.1:1025:1025 \
             -p 127.0.0.1:1080:1080 \
-            ghcr.io/soulteary/owlmail:0.17.0
+            ghcr.io/soulteary/owlmail:0.17.1
           for attempt in $(seq 1 30); do
             curl --fail --silent --connect-timeout 2 --max-time 3 \
               http://127.0.0.1:1080/readyz && exit 0

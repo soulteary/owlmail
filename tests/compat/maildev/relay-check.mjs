@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline verification for OwlMail 0.17.0 check-relay-rules. Node 22.16.0.
+// Offline verification for OwlMail 0.17.1 check-relay-rules. Node 22.16.0.
 // Install the release's tests/compat/maildev lockfile with npm ci --ignore-scripts
 // in an isolated directory. Pass the OwlMail executable and that node_modules
 // directory. Optionally include the OwlMail source directory to check both guides.

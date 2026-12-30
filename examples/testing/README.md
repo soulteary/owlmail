@@ -5,12 +5,12 @@ OwlMail instance. The examples use standard libraries and synthetic addresses.
 Leave outbound delivery disabled.
 
 The [MCP Go SDK examples](mcp/README.md) cover the default read-only workflow
-and optional HTTP actions in OwlMail 0.17.0. They start disposable
+and optional HTTP actions in OwlMail 0.17.1. They start disposable
 instances and need no Compose service.
 
 ## Start the stable release
 
-[Compose](compose.yaml) pins [OwlMail 0.17.0](../../docs/en/Release-0.17.0.md),
+[Compose](compose.yaml) pins [OwlMail 0.17.1](../../docs/en/Release-0.17.1.md),
 publishes SMTP and HTTP on loopback and waits for `/readyz`. For exact
 reproducibility, replace the image tag with its verified manifest digest.
 

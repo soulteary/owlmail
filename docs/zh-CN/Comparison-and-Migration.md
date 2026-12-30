@@ -9,11 +9,11 @@
 
 日期表示复核时间。本次对比使用[本地构建的 OwlMail](../../tests/compat/maildev/source_id.py)
 和 [MailDev npm 发布版](https://github.com/maildev/maildev/releases/tag/maildev%403.0.1)。
-[基线清单](../comparison-baselines.json)中的 OwlMail 0.17.0 候选版取自当前源码，
+[基线清单](../comparison-baselines.json)中的 OwlMail 0.17.1 候选版取自当前源码，
 配对测试会校验程序的源码标识。另外两个项目沿用 9 月的独立复核结果。
 
-- [OwlMail 0.17.0](../../VERSION) · 2026-12-27
-- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-27
+- [OwlMail 0.17.1](../../VERSION) · 2026-12-30
+- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-30
 - [MailCatcher main 0.11.0](https://github.com/sj26/mailcatcher/tree/43e488e2a5692532c131a87d5bd16a973ee8db56) · 2026-09-03
 - [Mailpit v1.31.1 + 3](https://github.com/axllent/mailpit/tree/0bbbb233db56b185035ec3d1730228506dbb8f04) · 2026-09-12
 
@@ -28,7 +28,7 @@ Mailpit 的审查提交在 [v1.31.1](https://github.com/axllent/mailpit/tree/17a
 
 ## 功能对比
 
-| 能力 | OwlMail 0.17.0 | MailDev 3.0.1 | MailCatcher main 0.11.0 | Mailpit v1.31.1 + 3 |
+| 能力 | OwlMail 0.17.1 | MailDev 3.0.1 | MailCatcher main 0.11.0 | Mailpit v1.31.1 + 3 |
 |---|---|---|---|---|
 | 运行时 | 单个 Go 可执行文件内嵌 Web 资源 | Node.js（20.x 需 20.19+，22.x 需 22.12+，或 ≥24）、TypeScript 和 React | Ruby 3.3+、EventMachine/Sinatra | Go 单二进制，内嵌 Vue 3 与 Bootstrap 5 资源 |
 | 常用场景 | 按测试批次等待、断言与清理 | Node 进程内测试和浏览器检查 | 极简 Ruby/sendmail 工作流 | 单个二进制内的邮件检查与校验功能广度 |
@@ -73,7 +73,7 @@ Mailpit 的审查提交在 [v1.31.1](https://github.com/axllent/mailpit/tree/17a
 - [MailCatcher](https://github.com/sj26/mailcatcher/blob/43e488e2a5692532c131a87d5bd16a973ee8db56/lib/mail_catcher/mail.rb#L11) 将邮件保存在内存里。[Mailpit](https://github.com/axllent/mailpit/blob/0bbbb233db56b185035ec3d1730228506dbb8f04/config/config.go)
   未指定 `--database` 时使用临时数据库。原审查只核对了租户前缀和 rqlite 配置，未实测并发写入。
 - [OwlMail 运行时检查](../../internal/config/mode.go) 拒绝启动 `multiuser`。运行标识只在可信收件箱中筛选邮件，
-  不能隔离用户权限。本文对比单机版 0.17.0。
+  不能隔离用户权限。本文对比单机版 0.17.1。
 
 ### 浏览器与网络配置
 
@@ -107,9 +107,9 @@ OwlMail 可选的 [MailCatcher 兼容接口](../../internal/api/api_mailcatcher_
 在仓库根目录构建本地镜像，启动空的临时收件箱，另开终端查询两组接口。
 
 ```sh
-docker build --build-arg VERSION=0.17.0 -t owlmail:0.17.0-local .
+docker build --build-arg VERSION=0.17.1 -t owlmail:0.17.1-local .
 docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
-  -e OWLMAIL_MAILDEV_REST_COMPAT=true owlmail:0.17.0-local
+  -e OWLMAIL_MAILDEV_REST_COMPAT=true owlmail:0.17.1-local
 ```
 
 ```sh
@@ -123,7 +123,7 @@ curl --fail http://127.0.0.1:1080/api/v1/emails/preview
 统计，有无指定转发地址分列，排除 MCP、实时事件、静态资源及框架自动注册的方法。
 兼容层须显式设置 `-maildev-rest-compat` 或上述环境变量。未开启时 16 组请求均返回 404。
 
-2026-12-27 的[双服务对照测试](../../tests/compat/maildev/README.md)中，**6 组样本一致，10 组存在差异**。
+2026-12-30 的[双服务对照测试](../../tests/compat/maildev/README.md)中，**6 组样本一致，10 组存在差异**。
 实测列比较 MailDev 与 OwlMail 兼容接口对同一输入的响应和副作用，既包括时间格式等细节，
 也包括转发时能否删除等行为。原生接口列供迁移参考。详见[脱敏响应基线](../../tests/compat/maildev/expected.json)。
 

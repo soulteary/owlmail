@@ -1,7 +1,7 @@
 # 发布流程
 
 本文面向 OwlMail 维护者。每个发布版本由签名或附注的语义化版本标签标识，例如
-`v0.17.0`。GitHub Release 二进制与容器镜像必须从同一个标签构建。
+`v0.17.1`。GitHub Release 二进制与容器镜像必须从同一个标签构建。
 
 ## 事实来源
 
@@ -42,7 +42,7 @@
 
 更新本地 `main`，记录准确提交，然后创建一个附注标签：
 
-下方以 `v0.17.0` 演示命令语法；执行前应确认所选版本尚未发布，且 `VERSION`
+下方以 `v0.17.1` 演示命令语法；执行前应确认所选版本尚未发布，且 `VERSION`
 与中英文发布说明一致。
 
 ```bash
@@ -50,13 +50,13 @@ git switch main
 git pull --ff-only
 git status --short
 git rev-parse HEAD
-git tag -a v0.17.0 -m "OwlMail v0.17.0"
-git push origin v0.17.0
+git tag -a v0.17.1 -m "OwlMail v0.17.1"
+git push origin v0.17.1
 ```
 
 不要移动或复用已经发布的标签。如需修正，应创建新的补丁版本。
 
-## 0.17.0 单机发布流程
+## 0.17.1 单机发布流程
 
 推送 Git 标签会启动[当前发布工作流](../../.github/workflows/release.yml)，必须通过[公开范围检查](../../scripts/release/public_scope.py)。
 正常二进制和镜像继续拒绝以 `-mode multiuser` 启动。文末的 P03 模板保留备用。
@@ -71,10 +71,10 @@ git push origin v0.17.0
 仅在尚未发布时，才可对同一标签和提交手动重试。手动请求的版本与 Git 引用必须匹配，确保 OIDC 身份绑定到该标签。
 
 ```bash
-gh workflow run release.yml --ref v0.17.0 -f version=v0.17.0
+gh workflow run release.yml --ref v0.17.1 -f version=v0.17.1
 ```
 
-部署回退时先停写，核对未决转发任务，在隔离目录恢复旧版程序、配置和备份。重新开启旧版 MCP 前请按 [0.17.0 回滚说明](Release-0.17.0.md#升级兼容性和回滚)核查权限。
+部署回退时先停写，核对未决转发任务，在隔离目录恢复旧版程序、配置和备份。重新开启旧版 MCP 前请按 [0.17.1 回滚说明](Release-0.17.1.md#升级兼容性和回滚)核查权限。
 
 构建前，工作流会查询 GHCR；如果准确版本标签已经存在，则以失败关闭方式停止。
 因此，手动重试只适用于镜像尚未发布的阶段；镜像发布后如需修正，应创建新的补丁
@@ -153,18 +153,18 @@ curl --fail http://localhost:11080/api/v1/version
 
 ## 验证容器发布
 
-稳定版 `v0.17.0` 的发布工作流完成后，检查精确镜像标签 `0.17.0`、两个目标架构及适用的稳定别名 `0.17`、`0`、`latest` 是否指向发布摘要。`v0.14.0-alpha.1` 等预发布不能移动稳定别名。`main` 与 `sha-*` 仍为开发快照。
+稳定版 `v0.17.1` 的发布工作流完成后，检查精确镜像标签 `0.17.1`、两个目标架构及适用的稳定别名 `0.17`、`0`、`latest` 是否指向发布摘要。`v0.14.0-alpha.1` 等预发布不能移动稳定别名。`main` 与 `sha-*` 仍为开发快照。
 
 ```bash
-docker buildx imagetools inspect ghcr.io/soulteary/owlmail:0.17.0
+docker buildx imagetools inspect ghcr.io/soulteary/owlmail:0.17.1
 cosign verify \
   --certificate-identity-regexp '^https://github.com/soulteary/owlmail/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 docker run --rm \
   -p 127.0.0.1:11025:1025 \
   -p 127.0.0.1:11080:1080 \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 确认清单包含 `linux/amd64` 与 `linux/arm64`，再对容器重复健康、版本和 SMTP
@@ -173,14 +173,14 @@ provenance、Cosign 签名，以及明确的 OCI 来源、修订、版本和 MIT
 
 ## 发布后检查
 
-- [ ] 仅在获准发布后，GitHub 才将 `v0.17.0` 标记为稳定版；预发布保持独立。
+- [ ] 仅在获准发布后，GitHub 才将 `v0.17.1` 标记为稳定版；预发布保持独立。
 - [ ] 策划版说明显示在自动生成的 PR 列表之前。
 - [ ] 所有二进制、SBOM、校验和、签名包与 GitHub Attestation 均可下载或发现，
   并通过校验。
 - [ ] 容器版本标签和移动标签指向预期清单。
 - [ ] 已记录正式多架构清单的 digest，供精确部署使用。
 - [ ] 发布镜像的 Cosign 签名与 OCI Attestation 通过验证。
-- [ ] 使用文档要求的 Go 版本执行 `@v0.17.0` 安装成功。
+- [ ] 使用文档要求的 Go 版本执行 `@v0.17.1` 安装成功。
 - [ ] README 与发布说明中的安装命令均可解析。
 - [ ] 所有发布失败或已知限制均已补充到发布正文与变更日志。
 
@@ -188,7 +188,7 @@ provenance、Cosign 签名，以及明确的 OCI 来源、修订、版本和 MIT
 
 [P03 工作流模板](../../scripts/release/p03/release.yml)存放于 `.github/workflows/` 目录外，GitHub Actions 不会运行它。
 以下步骤仅适用于未来经复核后明确启用该模板作为 `.github/workflows/release.yml` 的版本。
-示例中的 `APPROVED_TAG` 必须指向已启用该流程的标签。0.17.0 不使用下方的 P03 分发命令。
+示例中的 `APPROVED_TAG` 必须指向已启用该流程的标签。0.17.1 不使用下方的 P03 分发命令。
 
 使用新流程前，先配置**三个受保护环境**。限制为经过复核的发布标签，要求独立复核、禁止自行批准，并限制环境管理权限。分别签发短期、单对象 HTTPS 访问地址，只能写入对应环境的密钥。禁止在工作流入参、日志、提交或公开制品中放入下载地址、令牌或审批原件。
 

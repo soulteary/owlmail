@@ -10,12 +10,12 @@ and HTML compatibility checks.
 
 On the dates below we reviewed the [local OwlMail source build](../../tests/compat/maildev/source_id.py)
 and the [MailDev npm release](https://github.com/maildev/maildev/releases/tag/maildev%403.0.1).
-The [baseline manifest](../comparison-baselines.json) identifies the 0.17.0
+The [baseline manifest](../comparison-baselines.json) identifies the 0.17.1
 candidate by its checkout. The paired test checks its source identifier at
 runtime. MailCatcher and Mailpit retain their September source reviews.
 
-- [OwlMail 0.17.0](../../VERSION) · 2026-12-27
-- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-27
+- [OwlMail 0.17.1](../../VERSION) · 2026-12-30
+- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-30
 - [MailCatcher main 0.11.0](https://github.com/sj26/mailcatcher/tree/43e488e2a5692532c131a87d5bd16a973ee8db56) · 2026-09-03
 - [Mailpit v1.31.1 + 3](https://github.com/axllent/mailpit/tree/0bbbb233db56b185035ec3d1730228506dbb8f04) · 2026-09-12
 
@@ -33,7 +33,7 @@ The dates and SHAs describe those checkouts only. No comparative load test was r
 
 ## Feature comparison
 
-| Capability | OwlMail 0.17.0 | MailDev 3.0.1 | MailCatcher main 0.11.0 | Mailpit v1.31.1 + 3 |
+| Capability | OwlMail 0.17.1 | MailDev 3.0.1 | MailCatcher main 0.11.0 | Mailpit v1.31.1 + 3 |
 |---|---|---|---|---|
 | Runtime | Go binary with embedded Web assets | Node.js (20.19+ in 20.x, 22.12+ in 22.x, or ≥24), TypeScript and React | Ruby 3.3+, EventMachine/Sinatra | Go single binary with embedded Vue 3 and Bootstrap 5 assets |
 | Typical use | Run-scoped delivery waits, assertions and cleanup | In-process Node tests and interactive inspection | Minimal Ruby/sendmail workflow | Breadth of built-in message inspection and checking in one binary |
@@ -85,7 +85,7 @@ and [Mailpit defaults](https://github.com/axllent/mailpit/blob/0bbbb233db56b1850
   and rqlite options were reviewed without concurrent-writer tests.
 - [OwlMail's runtime check](../../internal/config/mode.go) rejects
   `multiuser` startup. A run ID filters messages inside a trusted inbox.
-  It provides no user isolation. The following comparison covers standalone 0.17.0.
+  It provides no user isolation. The following comparison covers standalone 0.17.1.
 
 ### Browser and network configuration
 
@@ -122,9 +122,9 @@ From the checkout root, build a local image and start it with an empty test
 inbox. Query the two APIs in a second terminal.
 
 ```sh
-docker build --build-arg VERSION=0.17.0 -t owlmail:0.17.0-local .
+docker build --build-arg VERSION=0.17.1 -t owlmail:0.17.1-local .
 docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:1080:1080 \
-  -e OWLMAIL_MAILDEV_REST_COMPAT=true owlmail:0.17.0-local
+  -e OWLMAIL_MAILDEV_REST_COMPAT=true owlmail:0.17.1-local
 ```
 
 ```sh
@@ -140,7 +140,7 @@ and implicit framework methods. Enable the facade with `-maildev-rest-compat`
 or the environment variable above. All 16 returned HTTP 404 with it disabled.
 
 **6 matched, 10 differed** in the [paired tests](../../tests/compat/maildev/README.md)
-on 2026-12-27. The result compares MailDev and OwlMail's compatibility endpoint
+on 2026-12-30. The result compares MailDev and OwlMail's compatibility endpoint
 using the same inputs. Differences include header formatting and read or deletion
 side effects. The native column is a migration reference. Review the
 [recorded responses](../../tests/compat/maildev/expected.json) before switching.

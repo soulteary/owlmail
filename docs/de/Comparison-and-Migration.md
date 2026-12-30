@@ -9,8 +9,8 @@ in Node.js einbetten. MailCatcher bietet `catchmail`, Mailpit POP3 und Tags.
 
 **Geprüfte Quellen und Datum** · [Versionsliste](../comparison-baselines.json)
 
-- [OwlMail 0.17.0](../../VERSION) · 2026-12-27
-- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-27
+- [OwlMail 0.17.1](../../VERSION) · 2026-12-30
+- [MailDev 3.0.1](https://github.com/maildev/maildev/tree/96db5ad2c3680c682d8e57c7c8834c83f8c0ee7a) · 2026-12-30
 - [MailCatcher main 0.11.0](https://github.com/sj26/mailcatcher/tree/43e488e2a5692532c131a87d5bd16a973ee8db56) · 2026-09-03
 - [Mailpit v1.31.1 + 3](https://github.com/axllent/mailpit/tree/0bbbb233db56b185035ec3d1730228506dbb8f04) · 2026-09-12
 

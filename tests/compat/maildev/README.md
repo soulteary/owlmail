@@ -2,7 +2,7 @@
 
 [English guide](../../../docs/en/Comparison-and-Migration.md) · [中文对比与迁移指南](../../../docs/zh-CN/Comparison-and-Migration.md) · [Comparison baselines](../../../docs/comparison-baselines.json) · [REST observations](expected.json) · [MCP observations](mcp-expected.json)
 
-On 2026-12-27 (UTC), we tested **OwlMail 0.17.0 built from this checkout**
+On 2026-12-30 (UTC), we tested **OwlMail 0.17.1 built from this checkout**
 against **MailDev 3.0.1 from npm** using [the same synthetic message](sample.eml).
 Across 16 HTTP routes, **6 matched and 10 differed** on the sampled inputs
 and fields. All 16 returned HTTP 404 when OwlMail's facade was disabled.
@@ -13,7 +13,7 @@ versions tested. No published OwlMail tag or binary is required.
 ## Reproduce
 
 The recorded environment used macOS arm64, Node 22.16.0, Python 3.13 and
-Go 1.27.5. From the root of the 0.17.0 checkout, install the locked Node
+Go 1.27.5. From the root of the 0.17.1 checkout, install the locked Node
 dependencies and build OwlMail locally. Dependency downloads can require
 network access. The two test services use loopback only.
 
@@ -25,7 +25,7 @@ cp "$suite/package.json" "$suite/package-lock.json" "$work/"
 npm ci --prefix "$work" --ignore-scripts --no-fund --no-audit
 commit=$(python3 -B "$suite/source_id.py")
 GOWORK=off go build -mod=readonly -buildvcs=false -trimpath \
-  -ldflags "-X github.com/soulteary/version-kit/v4.Version=0.17.0 -X github.com/soulteary/version-kit/v4.Commit=$commit" \
+  -ldflags "-X github.com/soulteary/version-kit/v4.Version=0.17.1 -X github.com/soulteary/version-kit/v4.Commit=$commit" \
   -o "$work/owlmail" ./cmd/owlmail
 node "$suite/relay-check.mjs" "$work/owlmail" "$work/node_modules" .
 python3 -B "$suite/run.py" --owlmail "$work/owlmail" \

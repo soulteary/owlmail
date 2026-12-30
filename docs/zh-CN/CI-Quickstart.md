@@ -1,6 +1,6 @@
 # CI 快速入门
 
-发布后，此任务使用 OwlMail 0.17.0 的一次性容器。如需复现同一镜像，请固定已验证的
+发布后，此任务使用 OwlMail 0.17.1 的一次性容器。如需复现同一镜像，请固定已验证的
 manifest digest。仓库的[集成工作流](../../.github/workflows/integration-examples.yml)
 编译当前检出的源码，运行游标和轮询两组示例。
 
@@ -18,12 +18,12 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Start OwlMail 0.17.0
+      - name: Start OwlMail 0.17.1
         run: |
           docker run -d --name owlmail-ci \
             -p 127.0.0.1:1025:1025 \
             -p 127.0.0.1:1080:1080 \
-            ghcr.io/soulteary/owlmail:0.17.0
+            ghcr.io/soulteary/owlmail:0.17.1
           for attempt in $(seq 1 30); do
             curl --fail --silent --connect-timeout 2 --max-time 3 \
               http://127.0.0.1:1080/readyz && exit 0

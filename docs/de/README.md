@@ -41,7 +41,7 @@ in eigenen Verzeichnissen organisiert.
 
 ### Veröffentlichungen
 
-- **[Versionshinweise 0.17.0](../en/Release-0.17.0.md) · [Vorherige Version 0.16.0](../en/Release-0.16.0.md)** (English, [中文](../zh-CN/Release-0.17.0.md))
+- **[Versionshinweise 0.17.1](../en/Release-0.17.1.md) · [Vorherige Version 0.17.0](../en/Release-0.17.0.md)** (English, [中文](../zh-CN/Release-0.17.1.md))
 - **[Versionshinweise 0.9.0](../en/Release-0.9.0.md)** (English, [中文](../zh-CN/Release-0.9.0.md))
 - **[Veröffentlichungsprozess](../en/Releasing.md)** (English, [中文](../zh-CN/Releasing.md))
 

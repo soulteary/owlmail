@@ -2,7 +2,7 @@
 
 [English](../en/Configuration-Reference.md) · [简体中文](./Configuration-Reference.md)
 
-本页说明 OwlMail **0.17.0** 的配置。安装方式见
+本页说明 OwlMail **0.17.1** 的配置。安装方式见
 [README 快速开始](../../README.zh-CN.md#快速开始收到第一封邮件)。
 
 ## 配置优先级
@@ -42,7 +42,7 @@ YAML / JSON 配置文件和内置默认值。文件键名使用去掉开头 `-` 
 | `-maildev-rest-compat` | `OWLMAIL_MAILDEV_REST_COMPAT` | false | 显式启用 MailDev `/api` REST 兼容 facade；仍不支持 Socket.IO |
 | `-metrics-enabled` | `OWLMAIL_METRICS_ENABLED` | false | 在跟随基础路径的 `/metrics` 端点暴露 Prometheus 指标；配置 Web Basic Auth 后同样受其保护 |
 | `-mcp-enabled` | `OWLMAIL_MCP_ENABLED` | false | 在 `/mcp` 启用 MCP Streamable HTTP 端点，默认只读。 |
-| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.17.0 支持在启用认证的单机 HTTP 服务上逐项开启只读工具 `get_attachment`、`check_email` 和写工具 `mark_email_read`、`delete_email`。多个名称用逗号分隔。见 [MCP 参考](./MCP-Reference.md#http-扩展工具配置)。 |
+| `-mcp-extra-tools` | `OWLMAIL_MCP_EXTRA_TOOLS` | - | 0.17.1 支持在启用认证的单机 HTTP 服务上逐项开启只读工具 `get_attachment`、`check_email` 和写工具 `mark_email_read`、`delete_email`。多个名称用逗号分隔。见 [MCP 参考](./MCP-Reference.md#http-扩展工具配置)。 |
 | `-mcp-clients-file` | `OWLMAIL_MCP_CLIENTS_FILE` | - | 多名 Agent 使用同一 HTTP 实例时，可通过 `mcp-clients-file` 分别配置 Bearer 令牌和工具清单。此时仅 `/mcp` 改用令牌认证，邮件仍然共享。 |
 | `-mcp-session-timeout` | `OWLMAIL_MCP_SESSION_TIMEOUT` | 30m | 关闭空闲旧版 MCP 会话并限制 wait |
 | `-mcp-shutdown-timeout` | `OWLMAIL_MCP_SHUTDOWN_TIMEOUT` | 5s | 关闭时清理 MCP 工作的期限 |

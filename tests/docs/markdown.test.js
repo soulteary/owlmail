@@ -1339,7 +1339,7 @@ test("release history and generated reports avoid stale documentation", () => {
   assert.ok(!workflow.includes("branches:"));
   assert.ok(workflow.includes('report: "true"'));
   assert.ok(workflow.includes('commit: "false"'));
-  assert.ok(workflow.includes('version: "v1.1.3"'));
+  assert.ok(workflow.includes('version: "v1.1.4"'));
   assert.ok(workflow.includes("needs.reports.outputs.source_sha"));
   assert.doesNotMatch(workflow, /git commit[^\n]*\[skip ci\]/);
   assert.ok(workflow.includes('git commit -m "chore: update Go quality reports"'));
@@ -1465,5 +1465,5 @@ test("browser and documentation tests use the pinned Bun runner", () => {
     );
   }
 
-  assert.equal(fs.readFileSync(path.join(root, ".bun-version"), "utf8").trim(), "1.4.5");
+  assert.equal(fs.readFileSync(path.join(root, ".bun-version"), "utf8").trim(), "1.5.0");
 });

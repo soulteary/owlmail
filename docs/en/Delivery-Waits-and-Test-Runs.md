@@ -2,7 +2,7 @@
 
 [English](./Delivery-Waits-and-Test-Runs.md) · [简体中文](../zh-CN/Delivery-Waits-and-Test-Runs.md)
 
-These examples target [OwlMail 0.17.0](./Release-0.17.0.md). The
+These examples target [OwlMail 0.17.1](./Release-0.17.1.md). The
 [0.11.1 release notes](./Release-0.11.1.md) document the introduction of
 delivery cursors, test-run filters and scoped cleanup.
 

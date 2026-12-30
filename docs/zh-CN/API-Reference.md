@@ -4,7 +4,7 @@
 带版本号的 `/api/v1` 路由。无版本路由继续服务已有 OwlMail 客户端和常见的
 MailDev 风格工作流，但不代表与 MailDev 协议的逐项、逐字节一致。
 
-**版本范围：**本页描述 OwlMail **0.17.0**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
+**版本范围：**本页描述 OwlMail **0.17.1**，包含 Cursor 等待、测试运行选择器、邮件断言、投递历史与手动重试。原 `v0.10.1` 不包含这些新增能力；旧版用户参阅
 [0.10.1 标签下的 API 参考](https://github.com/soulteary/owlmail/blob/v0.10.1/docs/zh-CN/API-Reference.md)。
 
 从 [0.12.0](./Release-0.12.0.md) 起，邮件详情提供可选 `replyTo` 地址列表，保留原生
@@ -245,10 +245,10 @@ WebSocket upgrade header 或握手 key 格式错误时，会在建立 WebSocket 
 
 ```json
 {
-  "version": "0.17.0",
+  "version": "0.17.1",
   "commit": "<完整 Git 提交 SHA>",
   "build_date": "<UTC RFC 3339 时间>",
-  "branch": "v0.17.0",
+  "branch": "v0.17.1",
   "go_version": "go1.27.5",
   "platform": "linux/amd64",
   "compiler": "gc"

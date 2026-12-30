@@ -9,7 +9,7 @@
 docker run --rm -d --name owlmail-test \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 
 attempt=0
 until curl --fail --silent --connect-timeout 1 --max-time 2 http://127.0.0.1:1080/readyz >/dev/null; do

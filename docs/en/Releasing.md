@@ -1,7 +1,7 @@
 # Release process
 
 This guide is for OwlMail maintainers. A release is identified by a signed or
-annotated semantic-version tag such as `v0.17.0`. GitHub release binaries and
+annotated semantic-version tag such as `v0.17.1`. GitHub release binaries and
 container images must be built from that same tag.
 
 ## Sources of truth
@@ -46,7 +46,7 @@ file.
 
 Update local `main`, record the exact commit, then create one annotated tag:
 
-The commands use `v0.17.0` as a syntax example. Confirm that the chosen version
+The commands use `v0.17.1` as a syntax example. Confirm that the chosen version
 has not already been published and that `VERSION` and both release notes match
 before running them.
 
@@ -55,14 +55,14 @@ git switch main
 git pull --ff-only
 git status --short
 git rev-parse HEAD
-git tag -a v0.17.0 -m "OwlMail v0.17.0"
-git push origin v0.17.0
+git tag -a v0.17.1 -m "OwlMail v0.17.1"
+git push origin v0.17.1
 ```
 
 Do not move or reuse a published release tag. If a release needs a correction,
 make a new patch version.
 
-## Standalone publication for 0.17.0
+## Standalone publication for 0.17.1
 
 Pushing the Git tag starts [the active release workflow](../../.github/workflows/release.yml).
 The [public scope check](../../scripts/release/public_scope.py) must pass.
@@ -92,12 +92,12 @@ and commit. The manual ref and version must match to keep the OIDC identity
 bound to the tag.
 
 ```bash
-gh workflow run release.yml --ref v0.17.0 -f version=v0.17.0
+gh workflow run release.yml --ref v0.17.1 -f version=v0.17.1
 ```
 
 For a deployment rollback, stop writes, reconcile outstanding relay jobs and
 restore the previous binary, configuration and backup in isolation. Follow
-the [0.17.0 rollback instructions](Release-0.17.0.md#upgrade-compatibility-and-rollback)
+the [0.17.1 rollback instructions](Release-0.17.1.md#upgrade-compatibility-and-rollback)
 before re-enabling MCP on an older version.
 
 Before building, the workflow queries GHCR and fails closed if the exact version
@@ -187,18 +187,18 @@ Stop the smoke-test process after both endpoints and one SMTP receipt succeed.
 
 ## Verify container publication
 
-After the stable `v0.17.0` release workflow completes, verify the exact `0.17.0` tag, both target architectures, and the eligible stable aliases `0.17`, `0`, and `latest` against the release digest. Prereleases such as `v0.14.0-alpha.1` must not move those aliases. `main` and `sha-*` remain development snapshots.
+After the stable `v0.17.1` release workflow completes, verify the exact `0.17.1` tag, both target architectures, and the eligible stable aliases `0.17`, `0`, and `latest` against the release digest. Prereleases such as `v0.14.0-alpha.1` must not move those aliases. `main` and `sha-*` remain development snapshots.
 
 ```bash
-docker buildx imagetools inspect ghcr.io/soulteary/owlmail:0.17.0
+docker buildx imagetools inspect ghcr.io/soulteary/owlmail:0.17.1
 cosign verify \
   --certificate-identity-regexp '^https://github.com/soulteary/owlmail/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 docker run --rm \
   -p 127.0.0.1:11025:1025 \
   -p 127.0.0.1:11080:1080 \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 Confirm the manifest lists `linux/amd64` and `linux/arm64`, then repeat the
@@ -208,14 +208,14 @@ attestation, and explicit OCI source, revision, version, and MIT license labels.
 
 ## Post-release checklist
 
-- [ ] GitHub marks `v0.17.0` as a stable release only after authorized publication; prereleases remain separate.
+- [ ] GitHub marks `v0.17.1` as a stable release only after authorized publication; prereleases remain separate.
 - [ ] The curated note appears before the generated pull-request list.
 - [ ] Every binary, SBOM, checksum, signature bundle, and GitHub attestation is
   downloadable or discoverable and verified.
 - [ ] Container version and moving tags resolve to the expected manifest.
 - [ ] The published multi-architecture manifest digest is recorded for exact deployments.
 - [ ] The release image's Cosign signature and OCI attestations verify.
-- [ ] Go installation with `@v0.17.0` succeeds on the documented Go version.
+- [ ] Go installation with `@v0.17.1` succeeds on the documented Go version.
 - [ ] README and release-note installation commands resolve.
 - [ ] Any release failure or known limitation is added to the release body and changelog.
 
@@ -226,7 +226,7 @@ outside `.github/workflows/`. GitHub Actions does not run it. The rest of
 this section applies only to a future release that explicitly adopts the
 template as `.github/workflows/release.yml` after review. In its examples,
 `APPROVED_TAG` must name a tag that actually contains the activated workflow.
-Do not use the P03 dispatch command for 0.17.0.
+Do not use the P03 dispatch command for 0.17.1.
 
 Provision three **protected environments** before using the workflow. Restrict them to reviewed release tags, require independent reviewers, prevent self-review and restrict environment administration. Use separate short-lived, single-object HTTPS capabilities. Store them only in the named environments. Never put a download URL, token or actual approval record in a dispatch input, log, commit or public artifact.
 

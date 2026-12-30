@@ -1,8 +1,8 @@
 # AI Agent 测试
 
 Agent 默认使用七个只读 MCP 工具等待投递、检查邮件、提取验证码或链接。
-此流程适用于 [OwlMail 0.17.0](./Release-0.17.0.md) 和当前源码。
-OwlMail 0.17.0 还允许在带认证的 HTTP 实例上单独启用四个扩展工具。
+此流程适用于 [OwlMail 0.17.1](./Release-0.17.1.md) 和当前源码。
+OwlMail 0.17.1 还允许在带认证的 HTTP 实例上单独启用四个扩展工具。
 [0.11.1 发布说明](./Release-0.11.1.md) 记录了两种 MCP 传输方式的投递游标与批次筛选功能。
 
 [Go SDK 示例](../../examples/testing/mcp/README.zh-CN.md)使用编译好的 OwlMail

@@ -26,7 +26,7 @@ concurrency:
 env:
   GO111MODULE: on
   GOFLAGS: -mod=readonly
-  GOVULNCHECK_VERSION: "v1.10.0"
+  GOVULNCHECK_VERSION: "v1.11.0"
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
   DOCKER_BUILD_RECORD_UPLOAD: "false"
@@ -507,7 +507,7 @@ jobs:
         run: cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Create release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           name: ${{ steps.release.outputs.version }}
           tag_name: ${{ steps.release.outputs.version }}

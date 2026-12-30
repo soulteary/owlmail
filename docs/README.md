@@ -46,7 +46,7 @@ OwlMail 是面向开发者、CI 和 AI Agent 的自托管邮件测试与投递�
 | Forward mail events | [Webhooks](./en/Webhook-Forwarding.md) · [Examples](../examples/webhooks/README.md) | [Webhook 转发](./zh-CN/Webhook-Forwarding.md) · [示例](../examples/webhooks/README.zh-CN.md) |
 | Deploy and operate | [Operations](./en/Operations.md) · [Security](./en/Security-Model.md) · [Architecture](./en/Architecture.md) | [运维与排障](./zh-CN/Operations.md) · [安全模型](./zh-CN/Security-Model.md) · [架构](./zh-CN/Architecture.md) |
 | Review multiuser testing | [Test-only candidate](./en/Multiuser-Candidate.md) | [仅供测试的多人模式候选](./zh-CN/Multiuser-Candidate.md) |
-| Review releases | [0.17.0](./en/Release-0.17.0.md) · [0.16.0](./en/Release-0.16.0.md) · [Release process](./en/Releasing.md) | [0.17.0](./zh-CN/Release-0.17.0.md) · [0.16.0](./zh-CN/Release-0.16.0.md) · [发布流程](./zh-CN/Releasing.md) |
+| Review releases | [0.17.1](./en/Release-0.17.1.md) · [0.17.0](./en/Release-0.17.0.md) · [Release process](./en/Releasing.md) | [0.17.1](./zh-CN/Release-0.17.1.md) · [0.17.0](./zh-CN/Release-0.17.0.md) · [发布流程](./zh-CN/Releasing.md) |
 
 **OpenAPI 3.1** · [JSON](../openapi/openapi.json) · [YAML](../openapi/openapi.yaml)
 

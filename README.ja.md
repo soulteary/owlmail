@@ -21,7 +21,7 @@ docker run -d --name owlmail \
   -p 127.0.0.1:1025:1025 \
   -p 127.0.0.1:1080:1080 \
   -v owlmail-data:/app/mail \
-  ghcr.io/soulteary/owlmail:0.17.0
+  ghcr.io/soulteary/owlmail:0.17.1
 ```
 
 コンテナが起動したら、メールを送る前に `/readyz` が `HTTP 200` を返すことを確認します。
@@ -79,8 +79,8 @@ Linux の amd64 または arm64 で Docker を使うか、Web UI を内蔵した
 
 | ビルドまたはモード | 利用できる機能 |
 |---|---|
-| [0.17.0](docs/en/Release-0.17.0.md) | クイックスタートは `standalone` モードです。SMTP で受信し、ブラウザーで確認して REST や WebSocket で配信を検証できます。MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを使えます。 |
-| 0.17.0 · 追加の HTTP ツール | 認証付きの単体運用 HTTP でのみ、`-mcp-extra-tools` で `get_attachment`、`check_email`、`mark_email_read`、`delete_email` を個別に有効にできます。ディレクトリを読む stdio は常に 7 個の読み取り専用ツールに限られます。 |
+| [0.17.1](docs/en/Release-0.17.1.md) | クイックスタートは `standalone` モードです。SMTP で受信し、ブラウザーで確認して REST や WebSocket で配信を検証できます。MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを使えます。 |
+| 0.17.1 · 追加の HTTP ツール | 認証付きの単体運用 HTTP でのみ、`-mcp-extra-tools` で `get_attachment`、`check_email`、`mark_email_read`、`delete_email` を個別に有効にできます。ディレクトリを読む stdio は常に 7 個の読み取り専用ツールに限られます。 |
 | 複数ユーザー | 通常のバイナリとコンテナイメージは `-mode multiuser` での起動を拒否します。[隔離した候補ビルド](docs/en/Multiuser-Candidate.md)は検証専用です。 |
 
 CI ではバージョンかイメージのダイジェストを固定します。`main` は開発版、`latest` は最新の安定版を指します。`0.17` タグは 0.17.x がプロジェクト全体の最新安定版となるときにのみ更新されます。配布物は [Releases](https://github.com/soulteary/owlmail/releases) で確認できます。
@@ -140,7 +140,7 @@ OWLMAIL_RUN_INTEGRATION_TEST=1 go test ./examples/testing/go -v -count=1 -run '^
 
 エージェントに登録メールの到着確認、パスワード再設定リンクを開かずにホスト名を確認する作業、確認コードの候補となる 6 桁の数字の抽出を依頼できます。リンクやコードをログに残さず、結果だけを報告するよう指示してください。
 
-OwlMail **0.17.0** では HTTP MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを利用できます。単体運用で HTTP 認証を設定すると、さらに 4 個のツールを個別に有効にできます。
+OwlMail **0.17.1** では HTTP MCP は既定で無効です。有効にすると 7 個の読み取り専用ツールを利用できます。単体運用で HTTP 認証を設定すると、さらに 4 個のツールを個別に有効にできます。
 
 | 作業 | 既定のツール | 追加の HTTP ツール | 例 |
 |---|---|---|---|
@@ -180,7 +180,7 @@ OWLMAIL_WEB_PASSWORD="${OWLMAIL_WEB_PASSWORD:?}" ./owlmail -mcp-enabled -web-use
 curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:1080/api/healthz
 ```
 
-| MailDev 3.0.1 の連携方法 | OwlMail 0.17.0 のネイティブ API への移行 |
+| MailDev 3.0.1 の連携方法 | OwlMail 0.17.1 のネイティブ API への移行 |
 |---|---|
 | `GET /api/email` | `GET /api/v1/emails` はページ単位のオブジェクトを返します。`skip` の代わりに `offset` を使います。 |
 | `GET /api/email/:id` で既読に変更 | `GET /api/v1/emails/:id` は既読状態を維持します。既読にするには `PATCH /api/v1/emails/:id/read` を使います。 |
@@ -205,10 +205,10 @@ curl --fail --silent --show-error --noproxy '*' --max-time 5 http://127.0.0.1:10
 
 最初にポート 1025 と 1080 を解放し、以下の方法から 1 つ選びます。[リリース版バイナリ](https://github.com/soulteary/owlmail/releases)をダウンロードして `owlmail` に改名し、Unix では `chmod +x owlmail` を実行します。`./owlmail -mail-directory ./mail` で起動します。実行には Go、Node.js、Bun は不要です。
 
-ソースからのインストールとビルドには Go 1.27.5 以降が必要です。0.17.0 をインストールする場合は Go のバイナリディレクトリを `PATH` に追加し、`./owlmail` の代わりに `owlmail` を使います。 `go install` で導入した場合は `dev` と表示されることがあります。`go version -m "$(command -v owlmail)"` でモジュールのバージョンを確認できます。
+ソースからのインストールとビルドには Go 1.27.5 以降が必要です。0.17.1 をインストールする場合は Go のバイナリディレクトリを `PATH` に追加し、`./owlmail` の代わりに `owlmail` を使います。 `go install` で導入した場合は `dev` と表示されることがあります。`go version -m "$(command -v owlmail)"` でモジュールのバージョンを確認できます。
 
 ```bash
-go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.0
+go install github.com/soulteary/owlmail/cmd/owlmail@v0.17.1
 owlmail -mail-directory ./mail
 ```
 
@@ -246,7 +246,7 @@ go build -o owlmail ./cmd/owlmail
 ## ドキュメントとフィードバック
 
 - [ドキュメント](docs/ja/README.md) · [API と OpenAPI](docs/en/API-Reference.md) · [Sendmail CLI](docs/ja/Sendmail.md) · [アーキテクチャ](docs/en/Architecture.md)
-- [0.17.0 リリースノート](docs/en/Release-0.17.0.md) · [前のリリース 0.16.0](docs/en/Release-0.16.0.md) · [変更履歴](CHANGELOG.md)
+- [0.17.1 リリースノート](docs/en/Release-0.17.1.md) · [前のリリース 0.17.0](docs/en/Release-0.17.0.md) · [変更履歴](CHANGELOG.md)
 - [貢献ガイド](.github/CONTRIBUTING.ja.md) · [再現可能な問題の報告](https://github.com/soulteary/owlmail/issues) · [セキュリティ問題の非公開報告](.github/SECURITY.ja.md)
 
 ## ライセンスと謝辞

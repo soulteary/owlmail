@@ -6,6 +6,12 @@ All notable changes to OwlMail are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-30
+
+- Refresh cli-kit, health-kit, logger-kit, version-kit and the Go dependencies used by S3 and HTTP request handling.
+- Update Bun, golangci-lint, the Go quality report actions and the release workflow.
+- See the [0.17.1 release notes](docs/en/Release-0.17.1.md) for installation and rollback.
+
 ## [0.17.0] - 2026-12-27
 
 - Configure separate HTTP MCP credentials and tool lists per client. The [two-agent example](examples/testing/mcp/README.md) checks both supported protocol generations. The mailbox stays shared.
@@ -781,7 +787,8 @@ release. The original tag and image remain unchanged.
 Earlier release notes remain available on the
 [GitHub Releases page](https://github.com/soulteary/owlmail/releases).
 
-[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/soulteary/owlmail/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/soulteary/owlmail/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/soulteary/owlmail/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/soulteary/owlmail/compare/v0.15.6...v0.16.0
 [0.15.6]: https://github.com/soulteary/owlmail/compare/v0.15.5...v0.15.6
